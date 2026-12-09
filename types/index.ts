@@ -981,20 +981,23 @@ export interface OverviewPlatform {
   failures_7d: number;
 }
 
-export interface AdminOverview {
-  currency: string;
+interface AdminBillingOverview {
+  currency?: string;
   mrr_cents: number;
   total_revenue_cents: number;
   active_subscriptions: number;
   trial_subscriptions: number;
-  past_due_subscriptions: number;
-  trials_ending_soon: number;
   new_subscriptions_mtd: number;
   cancelled_mtd: number;
   revenue_this_month_cents: number;
   revenue_last_month_cents: number;
   recent_payments: RecentPayment[];
   revenue_trend: RevenueMonth[];
+}
+
+interface DetailedAdminOverview extends AdminBillingOverview {
+  past_due_subscriptions: number;
+  trials_ending_soon: number;
   plan_breakdown: OverviewPlan[];
   total_users: number;
   new_users_this_month: number;
@@ -1003,6 +1006,8 @@ export interface AdminOverview {
   recent_signups: RecentSignup[];
   platform: OverviewPlatform;
 }
+
+export type AdminOverview = AdminBillingOverview | DetailedAdminOverview;
 
 export interface AdminFailure {
   kind: string;

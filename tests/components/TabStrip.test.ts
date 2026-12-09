@@ -42,7 +42,7 @@ const resourceTabs = (name = "User") => [
   { value: "profile", label: name, icon: "lucide:user" },
   { value: "sites", label: "Sites", icon: "lucide:globe" },
 ];
-const rect = (left: number, width: number) => ({ left, width }) as DOMRect;
+const rect = (left: number, width: number) => ({ left, right: left + width, width }) as DOMRect;
 
 function mockResizeObserver() {
   const observe = vi.fn();
@@ -134,6 +134,36 @@ describe("TabStrip focus treatment", () => {
     expect(wrapper.get("nav > span").attributes("style")).toContain(
       "width: 79.4453px",
     );
+    wrapper.unmount();
+  });
+
+  it("reveals an offscreen active tab while allowing manual scrolling", async () => {
+    const observer = mockResizeObserver();
+    const wrapper = mountTabStrip();
+    await wrapper.setProps({ tabs: resourceTabs(), activeKey: "profile", revealActive: true });
+    await flushPromises();
+    const nav = wrapper.get("nav").element;
+    const [profile, sites] = wrapper.findAll("button").map(tab => tab.element);
+    Object.defineProperties(nav, {
+      clientWidth: { value: 180 },
+      scrollWidth: { value: 260 },
+    });
+    vi.spyOn(nav, "getBoundingClientRect").mockReturnValue(rect(10, 180));
+    const measureSites = vi.spyOn(sites, "getBoundingClientRect").mockReturnValue(rect(150, 100));
+    await wrapper.setProps({ activeKey: "sites" });
+    await flushPromises();
+    expect(nav.scrollLeft).toBe(60);
+    measureSites.mockReturnValue(rect(90, 108));
+    observer.notify();
+    expect(nav.scrollLeft).toBe(68);
+
+    nav.scrollLeft = 35;
+    await wrapper.get("nav").trigger("scroll");
+    expect(nav.scrollLeft).toBe(35);
+    vi.spyOn(profile, "getBoundingClientRect").mockReturnValue(rect(-25, 90));
+    await wrapper.setProps({ activeKey: "profile" });
+    await flushPromises();
+    expect(nav.scrollLeft).toBe(0);
     wrapper.unmount();
   });
 

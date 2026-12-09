@@ -56,14 +56,21 @@ const fetchOverview = async () => {
   }
 };
 
-// The platform bills in USD only; the API reports every figure in USD.
-const CURRENCY = "USD";
+const detailedOverview = computed(() => {
+  const data = overview.value;
+  return data && "platform" in data ? data : null;
+});
+const hasUsdTotals = computed(
+  () => detailedOverview.value?.currency?.toUpperCase() === "USD",
+);
 
-const formatMoney = (cents: number): string =>
-  (cents / 100).toLocaleString(locale.value, {
-    style: "currency",
-    currency: CURRENCY,
-  });
+const formatMoney = (cents: number, currency: string): string =>
+  /^[a-z]{3}$/i.test(currency)
+    ? (cents / 100).toLocaleString(locale.value, {
+        style: "currency",
+        currency,
+      })
+    : "—";
 
 const formatDate = (date?: string | null): string => {
   if (!date) return "";
@@ -96,7 +103,7 @@ const recentPayments = computed(
   () => overview.value?.recent_payments.slice(0, LIST_ROWS) ?? [],
 );
 const recentSignups = computed(
-  () => overview.value?.recent_signups.slice(0, LIST_ROWS) ?? [],
+  () => detailedOverview.value?.recent_signups.slice(0, LIST_ROWS) ?? [],
 );
 
 interface Stat {
@@ -112,59 +119,66 @@ interface Stat {
 const stats = computed<Stat[]>(() => {
   const data = overview.value;
   if (!data) return [];
-  return [
-    {
-      key: "mrr",
-      label: t("adminShell.monthlyRevenue"),
-      value: formatMoney(data.mrr_cents),
-      hint: t("adminShell.mrrBreakdown", {
-        active: formatNumber(data.active_subscriptions),
-        trial: formatNumber(data.trial_subscriptions),
-      }),
-    },
-    {
-      key: "month",
-      label: t("admin.overview.revenueThisMonth"),
-      value: formatMoney(data.revenue_this_month_cents),
-      hint:
-        data.revenue_last_month_cents > 0
-          ? t("admin.overview.versusLastMonth", {
-              amount: formatMoney(data.revenue_last_month_cents),
-            })
-          : t("adminShell.noPaymentsLastMonth"),
-      delta: change(
-        data.revenue_this_month_cents,
-        data.revenue_last_month_cents,
-      ),
-      trend: data.revenue_trend.map((m) => m.total),
-      trendLabel: t("adminShell.revenueTrendLabel"),
-    },
-    {
-      key: "subscriptions",
-      label: t("adminShell.activeSubscriptionsLabel"),
-      value: formatNumber(data.active_subscriptions),
-      hint: t("adminShell.subscriptionsMonth", {
-        created: formatNumber(data.new_subscriptions_mtd),
-        cancelled: formatNumber(data.cancelled_mtd),
-      }),
-    },
-    {
+  const cards: Stat[] = [];
+  if (hasUsdTotals.value) {
+    cards.push(
+      {
+        key: "mrr",
+        label: t("adminShell.monthlyRevenue"),
+        value: formatMoney(data.mrr_cents, "USD"),
+        hint: t("adminShell.mrrBreakdown", {
+          active: formatNumber(data.active_subscriptions),
+          trial: formatNumber(data.trial_subscriptions),
+        }),
+      },
+      {
+        key: "month",
+        label: t("admin.overview.revenueThisMonth"),
+        value: formatMoney(data.revenue_this_month_cents, "USD"),
+        hint:
+          data.revenue_last_month_cents > 0
+            ? t("admin.overview.versusLastMonth", {
+                amount: formatMoney(data.revenue_last_month_cents, "USD"),
+              })
+            : t("adminShell.noPaymentsLastMonth"),
+        delta: change(
+          data.revenue_this_month_cents,
+          data.revenue_last_month_cents,
+        ),
+        trend: data.revenue_trend.map((m) => m.total),
+        trendLabel: t("adminShell.revenueTrendLabel"),
+      },
+    );
+  }
+  cards.push({
+    key: "subscriptions",
+    label: t("adminShell.activeSubscriptionsLabel"),
+    value: formatNumber(data.active_subscriptions),
+    hint: t("adminShell.subscriptionsMonth", {
+      created: formatNumber(data.new_subscriptions_mtd),
+      cancelled: formatNumber(data.cancelled_mtd),
+    }),
+  });
+  const details = detailedOverview.value;
+  if (details) {
+    cards.push({
       key: "users",
       label: t("adminShell.usersLabel"),
-      value: formatNumber(data.total_users),
+      value: formatNumber(details.total_users),
       hint: t("adminShell.usersJoined", {
-        count: formatNumber(data.new_users_this_month),
+        count: formatNumber(details.new_users_this_month),
       }),
-      delta: change(data.new_users_this_month, data.new_users_last_month),
-      trend: data.signup_trend.map((m) => m.count),
+      delta: change(details.new_users_this_month, details.new_users_last_month),
+      trend: details.signup_trend.map((m) => m.count),
       trendLabel: t("adminShell.signupTrendLabel"),
-    },
-  ];
+    });
+  }
+  return cards;
 });
 
 // Items worth a look today. The strip is hidden when there are none.
 const attention = computed(() => {
-  const data = overview.value;
+  const data = detailedOverview.value;
   if (!data) return [];
   return [
     {
@@ -172,14 +186,14 @@ const attention = computed(() => {
       count: data.past_due_subscriptions,
       icon: "lucide:credit-card",
       label: t("adminShell.pastDue", { count: data.past_due_subscriptions }),
-      to: "/admin/users",
+      to: "/admin",
     },
     {
       key: "trials",
       count: data.trials_ending_soon,
       icon: "lucide:hourglass",
       label: t("adminShell.trialsEnding", { count: data.trials_ending_soon }),
-      to: "/admin/users",
+      to: "/admin",
     },
     {
       key: "servers",
@@ -207,7 +221,7 @@ const PLAN_SHADES = ["bg-foreground/30", "bg-foreground/60", "bg-foreground"];
 const OTHER_SHADE = "bg-muted-foreground/25";
 
 const plans = computed(() => {
-  const breakdown = overview.value?.plan_breakdown ?? [];
+  const breakdown = detailedOverview.value?.plan_breakdown ?? [];
   const total = breakdown.reduce((sum, plan) => sum + plan.subscriptions, 0);
   let tier = 0;
   return breakdown.map((plan) => {
@@ -228,7 +242,7 @@ const planSubscriptions = computed(() =>
 );
 
 const serverSegments = computed(() => {
-  const platform = overview.value?.platform;
+  const platform = detailedOverview.value?.platform;
   if (!platform) return [];
   const other = Math.max(
     platform.servers -
@@ -266,7 +280,7 @@ const serverSegments = computed(() => {
 });
 
 const activity = computed(() => {
-  const platform = overview.value?.platform;
+  const platform = detailedOverview.value?.platform;
   if (!platform) return [];
   return [
     {
@@ -299,6 +313,7 @@ useAdminLiveUpdates(fetchOverview, {
     "server",
     "site",
     "deployment",
+    "task",
   ],
 });
 
@@ -386,6 +401,13 @@ onMounted(() => fetchOverview());
     </div>
 
     <div v-if="overview" class="space-y-4">
+      <p
+        v-if="!hasUsdTotals"
+        role="status"
+        class="text-sm text-muted-foreground"
+      >
+        {{ t("adminShell.revenueUnavailable") }}
+      </p>
       <section
         v-if="attention.length"
         :aria-label="t('adminShell.needsAttention')"
@@ -460,8 +482,12 @@ onMounted(() => fetchOverview());
         </div>
       </dl>
 
-      <div class="grid items-stretch gap-4 lg:grid-cols-3">
+      <div
+        v-if="detailedOverview"
+        class="grid items-stretch gap-4 lg:grid-cols-3"
+      >
         <section
+          v-if="hasUsdTotals"
           aria-labelledby="revenue-heading"
           class="flex min-w-0 flex-col rounded-xl border bg-card lg:col-span-2"
         >
@@ -481,7 +507,7 @@ onMounted(() => fetchOverview());
                 {{ t("adminShell.lifetimeRevenueLabel") }}
               </p>
               <p class="mt-0.5 text-sm font-semibold tabular-nums">
-                {{ formatMoney(overview.total_revenue_cents) }}
+                {{ formatMoney(overview.total_revenue_cents, "USD") }}
               </p>
             </div>
           </header>
@@ -490,7 +516,7 @@ onMounted(() => fetchOverview());
               v-if="overview.revenue_trend.length"
               class="flex-1"
               :trend="overview.revenue_trend"
-              :currency="CURRENCY"
+              currency="USD"
             />
             <div
               v-else
@@ -568,9 +594,9 @@ onMounted(() => fetchOverview());
                     })
                   }}</span>
                 </span>
-                <span class="shrink-0 text-right">
+                <span v-if="hasUsdTotals" class="shrink-0 text-right">
                   <span class="block font-medium tabular-nums">{{
-                    formatMoney(plan.mrr_cents)
+                    formatMoney(plan.mrr_cents, "USD")
                   }}</span>
                   <span class="block text-xs text-muted-foreground">{{
                     t("adminShell.perMonth")
@@ -597,6 +623,7 @@ onMounted(() => fetchOverview());
 
       <div class="grid items-stretch gap-4 lg:grid-cols-3">
         <section
+          v-if="detailedOverview"
           aria-labelledby="platform-heading"
           class="flex min-w-0 flex-col rounded-xl border bg-card"
         >
@@ -621,12 +648,12 @@ onMounted(() => fetchOverview());
             <p class="text-xs text-muted-foreground">
               <span
                 class="mr-1 text-2xl font-semibold tracking-tight tabular-nums text-foreground"
-                >{{ formatNumber(overview.platform.servers) }}</span
+                >{{ formatNumber(detailedOverview.platform.servers) }}</span
               >
               {{ t("adminShell.serversLabel") }}
             </p>
             <div
-              v-if="overview.platform.servers"
+              v-if="detailedOverview.platform.servers"
               class="mt-4 flex h-2 gap-0.5 overflow-hidden rounded-full"
               role="img"
               :aria-label="
@@ -726,7 +753,7 @@ onMounted(() => fetchOverview());
                 >
               </span>
               <span class="shrink-0 text-sm font-medium tabular-nums">{{
-                formatMoney(payment.total)
+                formatMoney(payment.total, payment.currency)
               }}</span>
             </li>
           </ul>
@@ -746,6 +773,7 @@ onMounted(() => fetchOverview());
         </section>
 
         <section
+          v-if="detailedOverview"
           aria-labelledby="signups-heading"
           class="flex min-w-0 flex-col rounded-xl border bg-card"
         >
@@ -761,7 +789,7 @@ onMounted(() => fetchOverview());
               </p>
             </div>
             <NuxtLink
-              to="/admin/users"
+              to="/admin"
               class="shrink-0 rounded text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >{{ t("adminShell.viewUsers") }}</NuxtLink
             >

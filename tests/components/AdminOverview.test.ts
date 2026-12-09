@@ -1,6 +1,7 @@
 import { flushPromises, shallowMount, type VueWrapper } from "@vue/test-utils";
 import { computed, onMounted, ref, watch } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useAdminLiveUpdates } from "~/composables/useAdminLiveUpdates";
 import OverviewPage from "../../pages/admin/overview.vue";
 import { createI18nStub } from "../helpers/i18n";
 
@@ -148,6 +149,17 @@ describe("admin overview", () => {
     expect(strip.text()).toContain("1 trial ends this week");
     expect(strip.text()).toContain("1 server failed");
     expect(strip.text()).toContain("3 failures in the last 7 days");
+    expect(
+      strip.findAll('a[href="/admin"]').map((link) => link.text()),
+    ).toEqual([
+      expect.stringContaining("2 payments past due"),
+      expect.stringContaining("1 trial ends this week"),
+    ]);
+    expect(
+      wrapper
+        .get('section[aria-labelledby="signups-heading"] header a')
+        .attributes("href"),
+    ).toBe("/admin");
 
     mocks.overview.mockResolvedValue({ data: quiet });
     const calm = mountPage();
@@ -155,6 +167,98 @@ describe("admin overview", () => {
     expect(calm.find('section[aria-label="Needs attention"]').exists()).toBe(
       false,
     );
+  });
+
+  it("shows historical receipts in their own currency alongside USD totals", async () => {
+    const payment = overview.recent_payments[0]!;
+    mocks.overview.mockResolvedValue({
+      data: {
+        ...overview,
+        recent_payments: [
+          payment,
+          { ...payment, total: 80983, currency: "inr" },
+        ],
+      },
+    });
+    const wrapper = mountPage();
+    await flushPromises();
+    const payments = wrapper.get('section[aria-labelledby="payments-heading"]');
+    expect(payments.text()).toContain("$99.00");
+    expect(payments.text()).toContain("₹809.83");
+    expect(
+      wrapper.get('section[aria-labelledby="revenue-heading"]').text(),
+    ).toContain("$4,567.00");
+  });
+
+  it("shows subscription counts and receipts from the previous API without trusting mixed revenue totals", async () => {
+    mocks.overview.mockResolvedValue({
+      data: {
+        currency: "USD",
+        mrr_cents: 125000,
+        total_revenue_cents: 456700,
+        active_subscriptions: 12,
+        trial_subscriptions: 3,
+        new_subscriptions_mtd: 4,
+        cancelled_mtd: 1,
+        revenue_this_month_cents: 26000,
+        revenue_last_month_cents: 20000,
+        revenue_trend: overview.revenue_trend,
+        recent_payments: overview.recent_payments,
+      },
+    });
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(wrapper.get('[role="status"]').text()).toContain(
+      "USD revenue totals are currently unavailable",
+    );
+    expect(wrapper.get("dl").text()).toContain("Active subscriptions12");
+    expect(wrapper.text()).toContain("$99.00");
+    expect(wrapper.text()).not.toContain("$1,250.00");
+    expect(wrapper.find("#revenue-heading").exists()).toBe(false);
+    expect(wrapper.find("#plans-heading").exists()).toBe(false);
+    expect(wrapper.find("#signups-heading").exists()).toBe(false);
+    expect(wrapper.find("#platform-heading").exists()).toBe(false);
+
+    mocks.overview.mockResolvedValue({ data: overview });
+    await wrapper.get("button").trigger("click");
+    await flushPromises();
+    expect(wrapper.find('[role="status"]').exists()).toBe(false);
+    expect(wrapper.text()).toContain("$4,567.00");
+    expect(wrapper.find("#platform-heading").exists()).toBe(true);
+  });
+
+  it.each([undefined, "INR"])(
+    "withholds aggregate figures when the reporting currency is %s",
+    async (currency) => {
+      mocks.overview.mockResolvedValue({ data: { ...overview, currency } });
+      const wrapper = mountPage();
+      await flushPromises();
+      expect(wrapper.get('[role="status"]').text()).toContain(
+        "USD revenue totals are currently unavailable",
+      );
+      expect(wrapper.text()).toContain("Hobby Plan");
+      expect(wrapper.text()).not.toContain("$5.97");
+      expect(wrapper.find("#revenue-heading").exists()).toBe(false);
+      expect(wrapper.text()).toContain("$99.00");
+    },
+  );
+
+  it("refreshes the weekly failure count on task updates", async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+    const [refresh, options] = vi.mocked(useAdminLiveUpdates).mock.lastCall!;
+    expect(options.resources).toContain("task");
+    mocks.overview.mockResolvedValue({
+      data: {
+        ...overview,
+        platform: { ...overview.platform, failures_7d: 101 },
+      },
+    });
+    await refresh();
+    await flushPromises();
+    expect(
+      wrapper.get('section[aria-label="Needs attention"]').text(),
+    ).toContain("101 failures in the last 7 days");
   });
 
   it("shows empty states when there are no plans or sign-ups", async () => {

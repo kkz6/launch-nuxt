@@ -2060,6 +2060,7 @@ const navigateTo = (path: string) => {
       <LayoutTabStrip
         v-if="isAdminUserDetail"
         :tabs="adminUserTabs"
+        reveal-active
         :active-key="activeAdminUserTab"
         :to-link="
           (tab) => ({
