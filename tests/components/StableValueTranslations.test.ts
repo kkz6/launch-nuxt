@@ -36,6 +36,33 @@ vi.mock("vue-sonner", () => ({
 
 const passthroughStub = { template: "<div><slot /></div>" };
 
+function mountProvisionSheet(status: "failed" | "new") {
+  return shallowMount(ProvisionLogsSheet, {
+    props: {
+      open: true,
+      server: {
+        id: "server-1",
+        name: "Tokyo server",
+        status,
+        provider: "digitalocean",
+      } as never,
+    },
+    global: {
+      stubs: {
+        Icon: true,
+        NuxtLink: true,
+        Button: passthroughStub,
+        ServerLogViewer: true,
+        Sheet: passthroughStub,
+        SheetContent: passthroughStub,
+        SheetDescription: passthroughStub,
+        SheetHeader: passthroughStub,
+        SheetTitle: passthroughStub,
+      },
+    },
+  });
+}
+
 beforeEach(() => {
   mocks.getProvisionStatus.mockReset();
   mocks.retryProvision.mockReset();
@@ -56,7 +83,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("stable-value Japanese translations", () => {
+describe("stable-value translations", () => {
   it("renders provisioning errors and steps from stable codes, not backend English", async () => {
     mocks.getProvisionStatus.mockResolvedValue({
       data: {
@@ -77,31 +104,7 @@ describe("stable-value Japanese translations", () => {
         ],
       },
     });
-    const wrapper = shallowMount(ProvisionLogsSheet, {
-      props: {
-        open: true,
-        server: {
-          id: "server-1",
-          name: "Tokyo server",
-          status: "failed",
-          provider: "custom_server",
-        } as never,
-      },
-      global: {
-        stubs: {
-          Icon: true,
-          NuxtLink: true,
-          Button: passthroughStub,
-          ServerLogViewer: true,
-          Sheet: passthroughStub,
-          SheetContent: passthroughStub,
-          SheetDescription: passthroughStub,
-          SheetHeader: passthroughStub,
-          SheetTitle: passthroughStub,
-        },
-      },
-    });
-
+    const wrapper = mountProvisionSheet("failed");
     await flushPromises();
     expect(mocks.getProvisionStatus).toHaveBeenCalledWith("server-1");
 
@@ -117,6 +120,29 @@ describe("stable-value Japanese translations", () => {
     );
     expect(text).not.toContain("Backend English");
   });
+
+  it.each([
+    ["en", "Waiting for provisioning to start", "In progress"],
+    ["ja", "プロビジョニングの開始を待っています", "処理中"],
+  ] as const)(
+    "shows the pending provisioning step in %s",
+    async (locale, waiting, inProgress) => {
+      vi.stubGlobal("useI18n", () => createI18nStub(locale));
+      mocks.getProvisionStatus.mockResolvedValue({
+        data: {
+          failed: false,
+          steps: [{ name: "waiting_for_provisioning", status: "current" }],
+        },
+      });
+
+      const wrapper = mountProvisionSheet("new");
+      await flushPromises();
+      const step = wrapper.get("li");
+      expect(step.text()).toContain(waiting);
+      expect(step.text()).not.toContain("waiting_for_provisioning");
+      expect(step.text()).not.toContain(inProgress);
+    },
+  );
 
   it("renders and searches PHP extensions by Japanese stable-value descriptions", async () => {
     const wrapper = shallowMount(PhpExtensionsDialog, {
