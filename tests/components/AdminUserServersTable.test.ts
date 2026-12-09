@@ -45,10 +45,10 @@ const mountTable = (overrides = {}) =>
             '<input :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />',
         },
         Label: { template: "<label><slot /></label>" },
-        Badge: {
-          name: "Badge",
-          props: ["variant"],
-          template: "<span><slot /></span>",
+        StatusPill: {
+          name: "StatusPill",
+          props: ["variant", "label"],
+          template: "<span>{{ label }}</span>",
         },
         Button: { template: "<button><slot /></button>" },
         Table: { template: "<table><slot /></table>" },
@@ -110,8 +110,8 @@ describe("admin user server table", () => {
     ).toEqual(["View server Production Europe", "View server Websites"]);
     expect(
       wrapper
-        .findAllComponents({ name: "Badge" })
-        .map((badge) => badge.props("variant")),
+        .findAllComponents({ name: "StatusPill" })
+        .map((pill) => pill.props("variant")),
     ).toEqual(["green", "red"]);
   });
 

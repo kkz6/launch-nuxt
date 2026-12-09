@@ -47,6 +47,11 @@ const mountSites = (overrides = {}) =>
         Input: input,
         Label: { template: "<label><slot /></label>" },
         Badge: slots,
+        StatusPill: {
+          name: "StatusPill",
+          props: ["variant", "label"],
+          template: "<span>{{ label }}</span>",
+        },
         Table: { template: "<table><slot /></table>" },
         TableBody: { template: "<tbody><slot /></tbody>" },
         TableRow: { template: "<tr><slot /></tr>" },

@@ -8,18 +8,24 @@
     "openNavigation": "管理ナビゲーションを開く",
     "breadcrumb": "パンくずリスト",
     "skipToContent": "コンテンツへ移動",
-    "overviewDescription": "サブスクリプション、収益、最近の支払いを確認できます。",
+    "overviewDescription": "すべての組織の収益とサブスクリプション。金額は米ドル（USD）です。",
     "refresh": "更新",
     "retry": "再試行",
     "loading": "概要を読み込み中…",
     "staleOverview": "最後に取得できた概要を表示しています。更新して再試行してください。",
     "monthlyRevenue": "月次の継続収益",
-    "lifetimeRevenue": "これまでの収益合計",
+    "lifetimeRevenue": "これまでの支払い済み注文の合計",
     "currentSubscriptions": "現在有効なプラン",
     "trialSubscriptions": "Launchctl を試用中のお客様",
     "subscriptionActivity": "サブスクリプションの動向",
     "thisMonth": "今月",
-    "revenueDescription": "月ごとの支払い実績。",
-    "paymentsDescription": "各チームの直近の支払い。"
+    "revenueDescription": "月ごとの支払い済み注文（過去 6 か月）",
+    "paymentsDescription": "各組織の最近の支払い済み注文",
+    "badge": "管理",
+    "lifetimeRevenueLabel": "累計収益",
+    "activeSubscriptionsLabel": "有効なサブスクリプション",
+    "mrrHint": "有効・トライアル中のプランの月額合計",
+    "subscriptionsHint": "今月：新規 {created}・解約 {cancelled}・トライアル {trial}",
+    "noPaymentsLastMonth": "先月の支払いはありません"
   }
 }

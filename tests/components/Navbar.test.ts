@@ -424,38 +424,22 @@ describe("Navbar", () => {
     expect(wrapper.text()).not.toContain("Previous server");
     wrapper.unmount();
   });
-  it.each(["/admin/servers", "/admin/servers/"])(
-    "opens server search from an icon with a tooltip at the end of the admin tabs on %s",
+  it.each(["/admin/overview", "/admin/servers", "/admin/users/customer"])(
+    "shows an Admin label instead of the organisation switcher on %s",
     async (path) => {
       currentRoute.path = path;
       const wrapper = mountNavbar();
-      const button = wrapper.get('button[aria-label="Search servers"]');
-      expect(button.text()).toBe("");
-      expect(button.attributes("title")).toBe("Search servers");
-      expect(button.attributes("aria-haspopup")).toBe("dialog");
-      expect(button.attributes("variant")).toBe("ghost");
-      expect(button.attributes("size")).toBe("icon-sm");
-      expect(wrapper.getComponent({ name: "TooltipContent" }).text()).toBe(
-        "Search servers",
-      );
-      const navigation = wrapper.getComponent({ name: "AdminNavigation" });
-      expect(navigation.classes()).toEqual(
-        expect.arrayContaining(["min-w-0", "flex-1"]),
-      );
-      expect(navigation.element.parentElement?.contains(button.element)).toBe(
+      await flushPromises();
+      expect(wrapper.find('[data-test="admin-context-label"]').exists()).toBe(
         true,
       );
-      expect(navigation.element.parentElement?.classList.contains("flex")).toBe(
-        true,
-      );
-      expect(states.get("adminServerSearchOpen")?.value).toBe(false);
-      await button.trigger("click");
-      expect(states.get("adminServerSearchOpen")?.value).toBe(true);
+      expect(wrapper.find('[data-test="team-switcher"]').exists()).toBe(false);
     },
   );
 
   it.each([
     "/admin",
+    "/admin/servers",
     "/admin/servers/server-1",
     "/admin/users/customer",
     "/servers",
@@ -472,9 +456,6 @@ describe("Navbar", () => {
     const wrapper = mountNavbar();
     const navigation = wrapper.getComponent({ name: "AdminNavigation" });
     const instance = navigation.vm;
-    expect(wrapper.find('button[aria-label="Search servers"]').exists()).toBe(
-      true,
-    );
 
     for (const path of [
       "/admin/failures",
@@ -487,9 +468,6 @@ describe("Navbar", () => {
         name: "AdminNavigation",
       });
       expect(currentNavigation.vm).toBe(instance);
-      expect(wrapper.find('button[aria-label="Search servers"]').exists()).toBe(
-        path === "/admin/servers",
-      );
       expect(currentNavigation.attributes("extendborder")).toBe(
         String(path === "/admin/users/customer"),
       );

@@ -1,24 +1,18 @@
 <script setup lang="ts">
-import { computed, onScopeDispose, ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { formatDistanceToNow } from "date-fns";
 import { enUS, ja } from "date-fns/locale";
 import { toast } from "vue-sonner";
-import { ListboxFilter } from "reka-ui";
 import { useAdminLiveUpdates } from "~/composables/useAdminLiveUpdates";
 import { serverDeletionErrorKey } from "~/utils/serverDeletion";
 import { useTable } from "~/composables/useTable";
 import { getProviderIcon } from "~/composables/useServerTypeRules";
 import TablePagination from "~/components/data-table/TablePagination.vue";
 import EmptyState from "~/components/data-table/EmptyState.vue";
+import SearchInput from "~/components/data-table/SearchInput.vue";
+import StatusPill from "~/components/data-table/columns/StatusPill.vue";
 import ServerDetailsSheet from "~/components/admin/ServerDetailsSheet.vue";
 import { Button } from "~/components/ui/button";
-import {
-  CommandDialog,
-  CommandGroup,
-  CommandItem,
-  CommandList,
-} from "~/components/ui/command";
-import { DialogDescription, DialogTitle } from "~/components/ui/dialog";
 
 interface ServerRow {
   id: string;
@@ -33,10 +27,6 @@ definePageMeta({ layout: "default", middleware: ["auth", "staff"] });
 
 const { locale, t, te } = useI18n();
 const selectedServerId = ref<string | null>(null);
-const searchOpen = useState<boolean>("adminServerSearchOpen", () => false);
-onScopeDispose(() => {
-  searchOpen.value = false;
-});
 const {
   data: servers,
   meta,
@@ -50,10 +40,7 @@ const {
   setPerPage,
   refresh,
 } = useTable<ServerRow>("/admin/servers/table", { syncUrl: true });
-const showPagination = computed(() => {
-  const page = pagination.value;
-  return !!page && page.total > 0 && (page.lastPage > 1 || page.perPage !== 15);
-});
+const showPagination = computed(() => !!pagination.value?.total);
 const providerLabels = computed<Record<string, string>>(() => ({
   digitalocean: "DigitalOcean",
   hetzner: "Hetzner",
@@ -70,39 +57,23 @@ const providerIcon = (provider: string): string => {
     ? "lucide:server"
     : getProviderIcon(key);
 };
-const selectServer = (serverId: string): void => {
-  searchOpen.value = false;
-  selectedServerId.value = serverId;
-};
 const statusText = (status: ServerRow["status"]): string => {
   if (typeof status === "object") return status.value;
   const key = `admin.statuses.server.${status}`;
   return te(key) ? t(key) : status.replace(/_/g, " ");
 };
-const statusColor = (status: ServerRow["status"]): string => {
-  const variants: Record<string, string> = {
-    running: "success",
-    new: "info",
-    starting: "info",
-    provisioning: "info",
-    awaiting_connection: "warning",
-    paused: "warning",
-    failed: "destructive",
-    deleting: "destructive",
-  };
-  const variant =
-    typeof status === "object" ? status.variant : variants[status];
-  return (
-    (
-      {
-        success: "bg-green-500",
-        info: "bg-blue-500",
-        warning: "bg-yellow-500",
-        destructive: "bg-red-500",
-      } as Record<string, string>
-    )[variant || ""] || "bg-muted-foreground"
-  );
+const serverVariants: Record<string, string> = {
+  running: "success",
+  new: "info",
+  starting: "info",
+  provisioning: "info",
+  awaiting_connection: "warning",
+  paused: "warning",
+  failed: "destructive",
+  deleting: "destructive",
 };
+const statusVariant = (status: ServerRow["status"]): string | undefined =>
+  typeof status === "object" ? status.variant : serverVariants[status];
 const formatDate = (date?: string | null): string => {
   if (!date) return "—";
   try {
@@ -135,210 +106,181 @@ useAdminLiveUpdates(refresh, {
 </script>
 
 <template>
-  <div class="space-y-4 pb-10">
-    <h1 class="sr-only">{{ t("admin.common.servers") }}</h1>
-    <div
-      v-if="loadError"
-      role="alert"
-      class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/20 bg-destructive/5 px-4 py-3 text-sm"
-    >
-      <div>
-        <p>{{ t("data.loadFailed") }}</p>
-        <p v-if="servers.length" class="mt-1 text-muted-foreground">
-          {{ t("data.staleData") }}
-        </p>
-      </div>
-      <Button
-        variant="outline"
-        size="sm"
-        :disabled="isLoading"
-        @click="refresh"
-        >{{ t("data.retry") }}</Button
-      >
-    </div>
-    <div
-      v-if="!hasLoaded"
-      class="flex items-center justify-center py-12"
-      role="status"
-      :aria-label="t('data.loadingData')"
-    >
-      <Icon
-        name="lucide:loader-2"
-        class="h-8 w-8 animate-spin text-muted-foreground"
-        aria-hidden="true"
-      />
-    </div>
-    <div
-      v-else-if="servers.length"
-      class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
-    >
-      <button
-        v-for="server in servers"
-        :key="server.id"
-        type="button"
-        aria-haspopup="dialog"
-        :aria-label="
-          t('admin.userDetail.viewServerNamed', { name: server.name })
-        "
-        :aria-describedby="`server-status-${server.id}`"
-        class="group relative flex h-full flex-col rounded-lg border bg-card p-4 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        @click="selectedServerId = server.id"
-      >
-        <span class="relative flex items-start gap-3">
-          <span
-            class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-muted transition-colors duration-200"
-          >
-            <Icon
-              :name="providerIcon(server.provider)"
-              class="h-5 w-5 text-muted-foreground"
-              aria-hidden="true"
-            />
-          </span>
-          <span class="min-w-0 flex-1">
-            <span class="flex items-center gap-2">
-              <span class="truncate font-semibold">{{ server.name }}</span>
-              <span
-                class="h-2 w-2 shrink-0 rounded-full"
-                :class="statusColor(server.status)"
-                aria-hidden="true"
-              />
-            </span>
-            <span class="block truncate text-sm text-muted-foreground">{{
-              providerLabel(server.provider)
-            }}</span>
-            <span
-              v-if="server.public_ipv4"
-              class="block truncate text-sm text-muted-foreground"
-              >{{ server.public_ipv4 }}</span
-            >
-          </span>
-        </span>
-        <span
-          class="relative mt-auto flex min-h-7 items-center justify-between gap-3 pt-4 text-sm text-muted-foreground"
-        >
-          <span :id="`server-status-${server.id}`">{{
-            statusText(server.status)
-          }}</span>
-          <time v-if="server.created_at" :datetime="server.created_at">{{
-            formatDate(server.created_at)
-          }}</time>
-        </span>
-      </button>
-    </div>
-    <EmptyState
-      v-else-if="!loadError"
-      :config="
-        search.trim() ? { title: t('data.noResults') } : meta?.emptyState
-      "
+  <div class="space-y-6">
+    <AdminPageHeader
+      :title="t('admin.common.servers')"
+      :description="t('adminResources.servers.description')"
     />
-    <TablePagination
-      v-if="showPagination && pagination"
-      :pagination="pagination"
-      :per-page-options="meta?.perPageOptions ?? [15, 30, 50]"
-      @page="setPage"
-      @per-page="setPerPage"
-    />
-    <CommandDialog v-model:open="searchOpen">
-      <DialogTitle class="sr-only">{{
-        t("admin.userDetail.searchServers")
-      }}</DialogTitle>
-      <DialogDescription class="sr-only"
-        >{{ t("adminResources.servers.allTeams") }}.
-        {{ t("adminResources.servers.searchHint") }}</DialogDescription
+    <section
+      class="overflow-hidden rounded-xl border bg-card"
+      :aria-label="t('adminResources.servers.directory')"
+    >
+      <div
+        class="flex flex-wrap items-center gap-2 border-b border-border/70 px-4 py-3"
       >
-      <div class="flex items-center border-b px-3 pr-12" cmdk-input-wrapper>
-        <Icon
-          name="lucide:search"
-          class="mr-2 h-4 w-4 shrink-0 opacity-50"
-          aria-hidden="true"
-        />
-        <ListboxFilter
+        <SearchInput
+          compact
+          class="w-full sm:w-80"
           :model-value="search"
           :placeholder="
             meta?.search.placeholder || t('admin.userDetail.searchServers')
           "
           :aria-label="t('admin.userDetail.searchServers')"
-          auto-focus
-          class="flex h-12 w-full rounded-md bg-transparent py-3 text-sm outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50"
           @update:model-value="setSearch"
         />
+        <span
+          v-if="pagination"
+          class="ml-auto hidden text-xs tabular-nums text-muted-foreground sm:inline"
+          >{{
+            t("adminResources.servers.count", { count: pagination.total })
+          }}</span
+        >
       </div>
-      <CommandList
-        :aria-label="t('adminResources.servers.directory')"
-        class="p-2"
+      <div
+        v-if="loadError"
+        role="alert"
+        class="flex flex-wrap items-center justify-between gap-3 border-b border-destructive/20 bg-destructive/5 px-4 py-3 text-sm"
       >
-        <div
-          v-if="loadError"
-          role="alert"
-          class="flex items-center justify-between gap-3 p-3 text-sm"
-        >
+        <div>
           <p>{{ t("data.loadFailed") }}</p>
-          <Button
-            variant="outline"
-            size="sm"
-            :disabled="isLoading"
-            @click="refresh"
-            @keydown.enter.stop
-            >{{ t("data.retry") }}</Button
-          >
+          <p v-if="servers.length" class="mt-1 text-muted-foreground">
+            {{ t("data.staleData") }}
+          </p>
         </div>
-        <div
-          v-if="isLoading || !hasLoaded"
-          role="status"
-          class="flex justify-center p-4"
-          :aria-label="t('data.loadingData')"
+        <Button
+          variant="outline"
+          size="sm"
+          :disabled="isLoading"
+          @click="refresh"
+          >{{ t("data.retry") }}</Button
         >
-          <Icon
-            name="lucide:loader-2"
-            class="h-5 w-5 animate-spin text-muted-foreground"
-            aria-hidden="true"
+      </div>
+      <div
+        v-if="!hasLoaded"
+        class="flex items-center justify-center py-16"
+        role="status"
+        :aria-label="t('data.loadingData')"
+      >
+        <Icon
+          name="lucide:loader-2"
+          class="h-6 w-6 animate-spin text-muted-foreground"
+          aria-hidden="true"
+        />
+      </div>
+      <div v-else-if="servers.length" class="relative overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead class="border-b border-border/70 bg-muted/30">
+            <tr
+              class="text-left text-[11px] font-medium uppercase tracking-wider text-muted-foreground"
+            >
+              <th class="h-10 px-4 pl-5 font-medium">
+                {{ t("adminResources.servers.server") }}
+              </th>
+              <th class="hidden h-10 px-4 font-medium sm:table-cell">
+                {{ t("adminResources.servers.ip") }}
+              </th>
+              <th class="h-10 px-4 font-medium">
+                {{ t("adminResources.servers.status") }}
+              </th>
+              <th
+                class="hidden h-10 px-4 pr-5 text-right font-medium md:table-cell"
+              >
+                {{ t("adminResources.servers.created") }}
+              </th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-border/60">
+            <tr
+              v-for="server in servers"
+              :key="server.id"
+              class="cursor-pointer transition-colors hover:bg-muted/40"
+              @click="selectedServerId = server.id"
+            >
+              <td class="w-full max-w-0 px-4 py-3 pl-5 sm:w-auto sm:max-w-none">
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  :aria-label="
+                    t('admin.userDetail.viewServerNamed', { name: server.name })
+                  "
+                  class="flex w-full min-w-0 items-center gap-3 rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  @click.stop="selectedServerId = server.id"
+                >
+                  <span
+                    class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border/70 bg-muted/50"
+                  >
+                    <Icon
+                      :name="providerIcon(server.provider)"
+                      class="h-4 w-4 text-muted-foreground"
+                      aria-hidden="true"
+                    />
+                  </span>
+                  <span class="min-w-0">
+                    <span class="block truncate font-medium">{{
+                      server.name
+                    }}</span>
+                    <span class="block truncate text-xs text-muted-foreground"
+                      >{{ providerLabel(server.provider)
+                      }}<span v-if="server.public_ipv4" class="sm:hidden">
+                        · {{ server.public_ipv4 }}</span
+                      ></span
+                    >
+                  </span>
+                </button>
+              </td>
+              <td
+                class="hidden whitespace-nowrap px-4 py-3 font-mono text-xs text-muted-foreground sm:table-cell"
+              >
+                {{ server.public_ipv4 || "—" }}
+              </td>
+              <td class="whitespace-nowrap px-4 py-3 pr-5 sm:pr-4">
+                <StatusPill
+                  :variant="statusVariant(server.status)"
+                  :label="statusText(server.status)"
+                />
+              </td>
+              <td
+                class="hidden whitespace-nowrap px-4 py-3 pr-5 text-right text-muted-foreground md:table-cell"
+              >
+                <time v-if="server.created_at" :datetime="server.created_at">{{
+                  formatDate(server.created_at)
+                }}</time>
+                <span v-else>—</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <div
+          v-if="isLoading"
+          role="status"
+          :aria-label="t('data.loadingData')"
+          class="pointer-events-none absolute right-3 top-3 flex h-6 w-6 items-center justify-center rounded-full bg-card text-muted-foreground"
+        >
+          <div
+            class="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent"
           />
         </div>
-        <CommandGroup v-else :heading="t('adminResources.servers.allTeams')">
-          <CommandItem
-            v-for="server in servers"
-            :key="`${search}:${server.id}`"
-            :value="server.id"
-            @select="selectServer(server.id)"
-          >
-            <Icon
-              :name="providerIcon(server.provider)"
-              class="text-muted-foreground"
-              aria-hidden="true"
-            />
-            <span class="min-w-0 flex-1">
-              <span class="block truncate font-medium">{{ server.name }}</span>
-              <span class="block truncate text-xs text-muted-foreground"
-                >{{ providerLabel(server.provider)
-                }}<template v-if="server.public_ipv4">
-                  · {{ server.public_ipv4 }}</template
-                ></span
-              >
-            </span>
-            <span class="shrink-0 text-xs text-muted-foreground">{{
-              statusText(server.status)
-            }}</span>
-          </CommandItem>
-          <p
-            v-if="!servers.length && !loadError"
-            class="p-4 text-center text-sm text-muted-foreground"
-          >
-            {{ t("data.noResults") }}
-          </p>
-        </CommandGroup>
-      </CommandList>
+      </div>
+      <EmptyState
+        v-else-if="!loadError"
+        compact
+        :config="
+          search.trim() ? { title: t('data.noResults') } : meta?.emptyState
+        "
+      />
       <div
-        v-if="pagination && pagination.lastPage > 1"
-        class="border-t px-3 pb-2"
+        v-if="showPagination && pagination"
+        class="border-t border-border/70 px-5 py-2.5"
       >
         <TablePagination
+          compact
           :pagination="pagination"
           :per-page-options="meta?.perPageOptions ?? [15, 30, 50]"
           @page="setPage"
           @per-page="setPerPage"
         />
       </div>
-    </CommandDialog>
+    </section>
     <ServerDetailsSheet v-model:server-id="selectedServerId" />
   </div>
 </template>

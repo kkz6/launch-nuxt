@@ -19,12 +19,6 @@ import type { LocalePreference } from "~/types/locale";
 import { isLocalePreference } from "~/utils/locale";
 import { Button } from "~/components/ui/button";
 import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "~/components/ui/tooltip";
-import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -58,13 +52,6 @@ const isStaff = computed(
     user.value?.staff_role === "super_admin",
 );
 const showAdminContext = computed(() => route.path.startsWith("/admin"));
-const isAdminServerDirectory = computed(() =>
-  /^\/admin\/servers\/?$/.test(route.path),
-);
-const adminServerSearchOpen = useState<boolean>(
-  "adminServerSearchOpen",
-  () => false,
-);
 const pageBreadcrumbState = usePageBreadcrumbState();
 const adminCrumbs = computed(() =>
   pageBreadcrumbState.value?.path === route.path
@@ -1844,12 +1831,23 @@ const navigateTo = (path: string) => {
         >
           <SharedLaunchctlWordmark />
         </NuxtLink>
-        <ClientOnly><SharedOrganisationSwitcher /></ClientOnly>
+        <!-- The back office spans every organisation, so it shows a fixed
+             Admin label instead of the organisation switcher. -->
+        <NuxtLink
+          v-if="showAdminContext"
+          to="/admin/overview"
+          data-test="admin-context-label"
+          class="ml-2 inline-flex h-7 items-center gap-1.5 rounded-full border border-border/80 bg-muted/40 px-2.5 text-xs font-medium text-foreground/80 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <Shield class="h-3.5 w-3.5" aria-hidden="true" />
+          {{ t("adminShell.badge") }}
+        </NuxtLink>
+        <ClientOnly v-else><SharedOrganisationSwitcher /></ClientOnly>
       </div>
 
       <!-- Subscription Banner -->
       <div
-        v-if="user?.current_team_id && !isSubscribed"
+        v-if="!showAdminContext && user?.current_team_id && !isSubscribed"
         class="group relative order-last mb-3 h-5 w-full cursor-pointer overflow-hidden text-sm sm:order-none sm:mb-0 sm:w-auto"
         @click="openSettingsSheet('billing')"
       >
@@ -1867,7 +1865,7 @@ const navigateTo = (path: string) => {
       </div>
 
       <div class="flex shrink-0 items-center space-x-2">
-        <LayoutActiveActions v-if="isSubscribed" />
+        <LayoutActiveActions v-if="isSubscribed && !showAdminContext" />
         <!-- User Menu (with Teams) -->
         <ClientOnly>
           <DropdownMenu v-model:open="isOpen">
@@ -2058,39 +2056,7 @@ const navigateTo = (path: string) => {
           >
         </li>
       </ol>
-      <div
-        :class="isAdminServerDirectory ? 'flex items-center gap-3' : undefined"
-      >
-        <AdminNavigation
-          :class="isAdminServerDirectory ? 'min-w-0 flex-1' : undefined"
-          :extend-border="isAdminUserDetail"
-        />
-        <div v-if="isAdminServerDirectory" class="flex shrink-0 items-center">
-          <TooltipProvider :delay-duration="200">
-            <Tooltip>
-              <TooltipTrigger as-child>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-haspopup="dialog"
-                  :aria-label="t('admin.userDetail.searchServers')"
-                  :title="t('admin.userDetail.searchServers')"
-                  @click="adminServerSearchOpen = true"
-                >
-                  <Icon
-                    name="lucide:search"
-                    class="h-4 w-4"
-                    aria-hidden="true"
-                  />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>{{
-                t("admin.userDetail.searchServers")
-              }}</TooltipContent>
-            </Tooltip>
-          </TooltipProvider>
-        </div>
-      </div>
+      <AdminNavigation :extend-border="isAdminUserDetail" />
       <LayoutTabStrip
         v-if="isAdminUserDetail"
         :tabs="adminUserTabs"

@@ -1,9 +1,12 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, inject } from "vue";
 import { Badge, type BadgeVariants } from "~/components/ui/badge";
 import type { ColumnDef } from "~/types/data-table";
+import StatusPill from "./StatusPill.vue";
+import { tableAppearanceKey } from "./statusTone";
 
 const props = defineProps<{ value: any; column: ColumnDef }>();
+const appearance = inject(tableAppearanceKey, "default");
 
 // API table variants use semantic names; the customer app uses these compact
 // Badge variants for resource status. Preserve the server-localized label.
@@ -25,8 +28,15 @@ const variants: Record<string, BadgeVariants["variant"]> = {
 const variant = computed(() => variants[props.value?.variant] || "secondary");
 </script>
 <template>
-  <Badge v-if="value && typeof value === 'object'" :variant="variant">
-    {{ value.value }}
-  </Badge>
+  <template v-if="value && typeof value === 'object'">
+    <StatusPill
+      v-if="appearance === 'card'"
+      :variant="value.variant"
+      :label="value.value"
+    />
+    <Badge v-else :variant="variant">
+      {{ value.value }}
+    </Badge>
+  </template>
   <span v-else>{{ value ?? "" }}</span>
 </template>

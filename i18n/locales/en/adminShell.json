@@ -8,18 +8,24 @@
     "openNavigation": "Open admin navigation",
     "breadcrumb": "Breadcrumb",
     "skipToContent": "Skip to content",
-    "overviewDescription": "A clear view of subscriptions, revenue, and recent payments.",
+    "overviewDescription": "Revenue and subscriptions across every organisation. Amounts in USD.",
     "refresh": "Refresh",
     "retry": "Try again",
     "loading": "Loading overview…",
     "staleOverview": "Showing the last successful overview. Refresh to try again.",
     "monthlyRevenue": "Monthly recurring revenue",
-    "lifetimeRevenue": "All-time collected revenue",
+    "lifetimeRevenue": "All paid orders to date",
     "currentSubscriptions": "Currently active plans",
     "trialSubscriptions": "Customers trying Launchctl",
     "subscriptionActivity": "Subscription activity",
     "thisMonth": "This month",
-    "revenueDescription": "Monthly payments collected over time.",
-    "paymentsDescription": "The latest successful payments across teams."
+    "revenueDescription": "Paid orders per month, last 6 months",
+    "paymentsDescription": "Latest paid orders across organisations",
+    "badge": "Admin",
+    "lifetimeRevenueLabel": "Lifetime revenue",
+    "activeSubscriptionsLabel": "Active subscriptions",
+    "mrrHint": "Active and trial plans at their monthly price",
+    "subscriptionsHint": "{created} new · {cancelled} cancelled · {trial} on trial this month",
+    "noPaymentsLastMonth": "No payments last month"
   }
 }

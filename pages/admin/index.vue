@@ -45,13 +45,13 @@ useAdminLiveUpdates(() => table.value?.refresh(), {
 </script>
 
 <template>
-  <div class="space-y-7">
+  <div class="space-y-6">
     <AdminPageHeader
       :title="t('admin.common.users')"
       :description="t('adminDirectory.users.description')"
     />
 
-    <section aria-labelledby="user-directory-title" class="space-y-4">
+    <section aria-labelledby="user-directory-title">
       <div class="sr-only">
         <h2 id="user-directory-title" class="font-semibold">
           {{ t("adminDirectory.users.directoryTitle") }}
@@ -60,38 +60,36 @@ useAdminLiveUpdates(() => table.value?.refresh(), {
           {{ t("adminDirectory.users.directoryDescription") }}
         </p>
       </div>
-      <div class="admin-directory">
-        <DataTable
-          ref="table"
-          endpoint="/admin/users/table"
-          :row-actions-filter="() => []"
-          @row-click="openUser"
-        >
-          <template #cell-name="{ row }">
-            <NuxtLink
-              :to="`/admin/users/${row.id}`"
-              class="group inline-flex items-center gap-2.5 rounded-sm font-medium outline-offset-4 hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
-              @click.stop
+      <DataTable
+        ref="table"
+        endpoint="/admin/users/table"
+        appearance="card"
+        :row-actions-filter="() => []"
+        @row-click="openUser"
+      >
+        <template #cell-name="{ row }">
+          <NuxtLink
+            :to="`/admin/users/${row.id}`"
+            class="group inline-flex items-center gap-3 rounded-sm font-medium outline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
+            @click.stop
+          >
+            <span
+              aria-hidden="true"
+              class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border/70 bg-muted/60 text-[11px] font-semibold text-foreground/80"
+              >{{ initials(row.name || "") }}</span
             >
-              <span
-                aria-hidden="true"
-                class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary"
-                >{{ initials(row.name || "") }}</span
-              >
-              <span class="group-hover:underline underline-offset-4">{{
-                row.name
-              }}</span>
-              <Icon
-                name="lucide:chevron-right"
-                class="h-3.5 w-3.5 text-muted-foreground"
-              />
-            </NuxtLink>
-          </template>
-          <template #cell-teams="{ value }">
-            <TeamsCell :value="value" />
-          </template>
-        </DataTable>
-      </div>
+            <span class="underline-offset-4 group-hover:underline">{{
+              row.name
+            }}</span>
+          </NuxtLink>
+        </template>
+        <template #cell-email="{ value }">
+          <span class="text-muted-foreground">{{ value }}</span>
+        </template>
+        <template #cell-teams="{ value }">
+          <TeamsCell :value="value" />
+        </template>
+      </DataTable>
     </section>
   </div>
 </template>

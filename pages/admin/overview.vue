@@ -8,13 +8,6 @@ import type { AdminOverview } from "~/types";
 import { adminService } from "~/services/adminService";
 import PageHeader from "~/components/admin/PageHeader.vue";
 import { Button } from "~/components/ui/button";
-import {
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "~/components/ui/table";
 
 definePageMeta({
   layout: "default",
@@ -62,14 +55,14 @@ const fetchOverview = async () => {
   }
 };
 
-const currency = computed(() => overview.value?.currency || "USD");
+// The platform bills in USD only; the API reports every figure in USD.
+const CURRENCY = "USD";
 
-const formatMoney = (cents: number): string => {
-  return (cents / 100).toLocaleString(locale.value, {
+const formatMoney = (cents: number): string =>
+  (cents / 100).toLocaleString(locale.value, {
     style: "currency",
-    currency: currency.value,
+    currency: CURRENCY,
   });
-};
 
 const formatDate = (date?: string | null): string => {
   if (!date) return "";
@@ -86,35 +79,13 @@ const formatDate = (date?: string | null): string => {
 const formatNumber = (value: number): string =>
   value.toLocaleString(locale.value);
 
-const primaryStats = computed(() =>
-  overview.value
-    ? [
-        {
-          label: t("admin.overview.mrr"),
-          value: formatMoney(overview.value.mrr_cents),
-          hint: t("adminShell.monthlyRevenue"),
-          icon: "lucide:repeat-2",
-        },
-        {
-          label: t("admin.overview.totalRevenue"),
-          value: formatMoney(overview.value.total_revenue_cents),
-          hint: t("adminShell.lifetimeRevenue"),
-          icon: "lucide:wallet",
-        },
-        {
-          label: t("admin.overview.activeSubscriptions"),
-          value: formatNumber(overview.value.active_subscriptions),
-          hint: t("adminShell.currentSubscriptions"),
-          icon: "lucide:badge-check",
-        },
-        {
-          label: t("admin.overview.onTrial"),
-          value: formatNumber(overview.value.trial_subscriptions),
-          hint: t("adminShell.trialSubscriptions"),
-          icon: "lucide:clock-3",
-        },
-      ]
-    : [],
+const initial = (name: string): string =>
+  (name.trim()[0] || "?").toUpperCase();
+
+// The list sits beside the revenue chart; six rows keep both cards level.
+const RECENT_PAYMENTS_SHOWN = 6;
+const recentPayments = computed(
+  () => overview.value?.recent_payments.slice(0, RECENT_PAYMENTS_SHOWN) ?? [],
 );
 
 const revenueDelta = computed(() => {
@@ -124,6 +95,46 @@ const revenueDelta = computed(() => {
   if (previous === 0) return null;
   const pct = ((current - previous) / previous) * 100;
   return { pct: Math.abs(Math.round(pct)), up: pct >= 0 };
+});
+
+const stats = computed(() => {
+  const data = overview.value;
+  if (!data) return [];
+  return [
+    {
+      key: "month",
+      label: t("admin.overview.revenueThisMonth"),
+      value: formatMoney(data.revenue_this_month_cents),
+      hint:
+        data.revenue_last_month_cents > 0
+          ? t("admin.overview.versusLastMonth", {
+              amount: formatMoney(data.revenue_last_month_cents),
+            })
+          : t("adminShell.noPaymentsLastMonth"),
+    },
+    {
+      key: "mrr",
+      label: t("adminShell.monthlyRevenue"),
+      value: formatMoney(data.mrr_cents),
+      hint: t("adminShell.mrrHint"),
+    },
+    {
+      key: "lifetime",
+      label: t("adminShell.lifetimeRevenueLabel"),
+      value: formatMoney(data.total_revenue_cents),
+      hint: t("adminShell.lifetimeRevenue"),
+    },
+    {
+      key: "subscriptions",
+      label: t("adminShell.activeSubscriptionsLabel"),
+      value: formatNumber(data.active_subscriptions),
+      hint: t("adminShell.subscriptionsHint", {
+        created: formatNumber(data.new_subscriptions_mtd),
+        cancelled: formatNumber(data.cancelled_mtd),
+        trial: formatNumber(data.trial_subscriptions),
+      }),
+    },
+  ];
 });
 
 useAdminLiveUpdates(fetchOverview, {
@@ -140,10 +151,15 @@ onMounted(() => fetchOverview());
       :description="t('adminShell.overviewDescription')"
     >
       <template #actions>
-        <Button variant="outline" :disabled="isLoading" @click="fetchOverview">
+        <Button
+          variant="outline"
+          size="sm"
+          :disabled="isLoading"
+          @click="fetchOverview"
+        >
           <Icon
             name="lucide:refresh-cw"
-            class="h-4 w-4"
+            class="h-3.5 w-3.5"
             :class="{ 'animate-spin': isLoading }"
             aria-hidden="true"
           />
@@ -155,7 +171,7 @@ onMounted(() => fetchOverview());
     <div
       v-if="loadError"
       role="alert"
-      class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/20 bg-destructive/5 px-4 py-3 text-sm"
+      class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/20 bg-destructive/5 px-4 py-3 text-sm"
     >
       <div class="flex items-start gap-2">
         <Icon
@@ -186,229 +202,169 @@ onMounted(() => fetchOverview());
       class="space-y-6"
     >
       <span class="sr-only">{{ t("adminShell.loading") }}</span>
-      <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-hidden="true">
+      <div
+        class="grid grid-cols-1 gap-px overflow-hidden rounded-xl border bg-border/70 sm:grid-cols-2 xl:grid-cols-4"
+        aria-hidden="true"
+      >
         <div
           v-for="n in 4"
           :key="n"
-          class="h-28 animate-pulse border-b border-border/70 py-4"
+          class="animate-pulse space-y-3 bg-card p-5"
         >
           <div class="h-3 w-24 rounded bg-muted" />
-          <div class="mt-5 h-8 w-28 rounded bg-muted" />
-          <div class="mt-3 h-3 w-36 rounded bg-muted" />
+          <div class="h-7 w-28 rounded bg-muted" />
+          <div class="h-3 w-36 rounded bg-muted" />
         </div>
       </div>
-      <div
-        class="h-64 animate-pulse border-b border-border/70 bg-muted/30"
-        aria-hidden="true"
-      />
+      <div class="grid gap-6 lg:grid-cols-5" aria-hidden="true">
+        <div class="h-80 animate-pulse rounded-xl border bg-muted/30 lg:col-span-3" />
+        <div class="h-80 animate-pulse rounded-xl border bg-muted/30 lg:col-span-2" />
+      </div>
     </div>
 
     <template v-if="overview">
       <dl
-        class="grid grid-cols-2 gap-y-6 border-b border-border/70 pb-7 lg:grid-cols-4"
+        class="grid grid-cols-1 gap-px overflow-hidden rounded-xl border bg-border/70 sm:grid-cols-2 xl:grid-cols-4"
       >
         <div
-          v-for="(stat, index) in primaryStats"
-          :key="stat.label"
-          class="min-w-0 pr-4 sm:pr-6"
-          :class="{
-            'border-l border-border/70 pl-5 sm:pl-6': index % 2 === 1,
-            'lg:border-l lg:border-border/70 lg:pl-6': index === 2,
-          }"
+          v-for="stat in stats"
+          :key="stat.key"
+          class="min-w-0 bg-card px-5 py-5"
         >
-          <dt
-            class="flex items-center gap-2 text-xs font-medium text-muted-foreground"
-          >
-            <Icon
-              :name="stat.icon"
-              class="h-3.5 w-3.5 shrink-0"
-              aria-hidden="true"
-            />
+          <dt class="text-[13px] font-medium text-muted-foreground">
             {{ stat.label }}
           </dt>
-          <dd class="mt-3">
-            <p
-              class="break-words text-2xl font-semibold tabular-nums"
-              :class="index === 0 ? 'text-primary' : 'text-foreground'"
+          <dd class="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+            <span
+              class="text-[1.75rem] font-semibold leading-none tracking-tight tabular-nums text-foreground"
+              >{{ stat.value }}</span
             >
-              {{ stat.value }}
-            </p>
-            <p class="mt-2 text-xs leading-5 text-muted-foreground">
-              {{ stat.hint }}
-            </p>
+            <span
+              v-if="stat.key === 'month' && revenueDelta"
+              class="inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-xs font-medium tabular-nums"
+              :class="
+                revenueDelta.up
+                  ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
+                  : 'bg-red-500/10 text-red-700 dark:text-red-400'
+              "
+            >
+              <Icon
+                :name="
+                  revenueDelta.up ? 'lucide:arrow-up-right' : 'lucide:arrow-down-right'
+                "
+                class="h-3 w-3"
+                aria-hidden="true"
+              />
+              {{ formatNumber(revenueDelta.pct) }}%
+            </span>
+          </dd>
+          <dd class="mt-2.5 truncate text-xs text-muted-foreground">
+            {{ stat.hint }}
           </dd>
         </div>
       </dl>
 
-      <div
-        class="grid gap-6 border-b border-border/70 pb-6 xl:grid-cols-[minmax(0,1fr)_260px]"
-      >
-        <section aria-labelledby="revenue-heading" class="min-w-0">
-          <div class="mb-6">
-            <h2 id="revenue-heading" class="text-sm font-semibold">
-              {{ t("admin.overview.revenueTrend") }}
-            </h2>
-            <p class="mt-1 text-xs leading-5 text-muted-foreground">
-              {{ t("adminShell.revenueDescription") }}
-            </p>
-          </div>
-          <AdminRevenueTrendChart
-            v-if="overview.revenue_trend.length"
-            :trend="overview.revenue_trend"
-            :currency="currency"
-          />
-          <div
-            v-else
-            class="flex h-[240px] flex-col items-center justify-center px-4 text-center"
+      <div class="grid items-start gap-6 lg:grid-cols-5">
+        <section
+          aria-labelledby="revenue-heading"
+          class="flex min-w-0 flex-col rounded-xl border bg-card lg:col-span-3"
+        >
+          <header
+            class="flex items-start justify-between gap-4 border-b border-border/70 px-5 py-4"
           >
-            <Icon
-              name="lucide:chart-no-axes-combined"
-              class="mb-3 h-7 w-7 text-muted-foreground/60"
-              aria-hidden="true"
+            <div>
+              <h2 id="revenue-heading" class="text-sm font-semibold">
+                {{ t("admin.overview.revenueTrend") }}
+              </h2>
+              <p class="mt-0.5 text-xs text-muted-foreground">
+                {{ t("adminShell.revenueDescription") }}
+              </p>
+            </div>
+            <span
+              class="shrink-0 rounded-md border px-1.5 py-0.5 font-mono text-[11px] font-medium text-muted-foreground"
+              >USD</span
+            >
+          </header>
+          <div class="flex h-[340px] flex-col px-3 pb-3 pt-5 sm:px-5">
+            <AdminRevenueTrendChart
+              v-if="overview.revenue_trend.length"
+              class="flex-1"
+              :trend="overview.revenue_trend"
+              :currency="CURRENCY"
             />
-            <p class="text-sm text-muted-foreground">
-              {{ t("admin.overview.noRevenue") }}
-            </p>
+            <div
+              v-else
+              class="flex flex-1 flex-col items-center justify-center px-4 text-center"
+            >
+              <Icon
+                name="lucide:chart-no-axes-column"
+                class="mb-3 h-6 w-6 text-muted-foreground/60"
+                aria-hidden="true"
+              />
+              <p class="text-sm text-muted-foreground">
+                {{ t("admin.overview.noRevenue") }}
+              </p>
+            </div>
           </div>
         </section>
 
         <section
-          aria-labelledby="activity-heading"
-          class="border-t border-border/70 pt-6 xl:border-l xl:border-t-0 xl:pl-7 xl:pt-0"
+          aria-labelledby="payments-heading"
+          class="flex min-w-0 flex-col rounded-xl border bg-card lg:col-span-2"
         >
-          <div class="mb-6">
-            <h2 id="activity-heading" class="text-sm font-semibold">
-              {{ t("adminShell.subscriptionActivity") }}
+          <header class="border-b border-border/70 px-5 py-4">
+            <h2 id="payments-heading" class="text-sm font-semibold">
+              {{ t("admin.overview.recentPayments") }}
             </h2>
-            <p class="mt-1 text-xs leading-5 text-muted-foreground">
-              {{ t("adminShell.thisMonth") }}
+            <p class="mt-0.5 text-xs text-muted-foreground">
+              {{ t("adminShell.paymentsDescription") }}
+            </p>
+          </header>
+          <ul
+            v-if="overview.recent_payments.length"
+            class="divide-y divide-border/60"
+          >
+            <li
+              v-for="(payment, index) in recentPayments"
+              :key="`${payment.team_id}-${index}`"
+              class="flex items-center gap-3 px-5 py-2.5"
+            >
+              <span
+                aria-hidden="true"
+                class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold text-foreground/80"
+                >{{ initial(payment.team_name || "?") }}</span
+              >
+              <span class="min-w-0 flex-1">
+                <span class="block truncate text-sm font-medium">{{
+                  payment.team_name || "—"
+                }}</span>
+                <time
+                  v-if="payment.ordered_at"
+                  :datetime="payment.ordered_at"
+                  class="block text-xs text-muted-foreground"
+                  >{{ formatDate(payment.ordered_at) }}</time
+                >
+              </span>
+              <span class="shrink-0 text-sm font-medium tabular-nums">{{
+                formatMoney(payment.total)
+              }}</span>
+            </li>
+          </ul>
+          <div
+            v-else
+            class="flex flex-1 flex-col items-center justify-center px-6 py-16 text-center"
+          >
+            <Icon
+              name="lucide:receipt"
+              class="mb-3 h-6 w-6 text-muted-foreground/60"
+              aria-hidden="true"
+            />
+            <p class="text-sm text-muted-foreground">
+              {{ t("admin.overview.noPayments") }}
             </p>
           </div>
-          <dl class="space-y-5">
-            <div class="flex items-center justify-between gap-4">
-              <dt class="flex items-center gap-2 text-xs text-muted-foreground">
-                <Icon
-                  name="lucide:plus"
-                  class="h-3.5 w-3.5 text-primary"
-                  aria-hidden="true"
-                />
-                {{ t("admin.overview.newThisMonth") }}
-              </dt>
-              <dd class="text-base font-semibold tabular-nums text-primary">
-                +{{ formatNumber(overview.new_subscriptions_mtd) }}
-              </dd>
-            </div>
-            <div class="flex items-center justify-between gap-4">
-              <dt class="flex items-center gap-2 text-xs text-muted-foreground">
-                <Icon
-                  name="lucide:minus"
-                  class="h-3.5 w-3.5"
-                  aria-hidden="true"
-                />
-                {{ t("admin.overview.cancelledThisMonth") }}
-              </dt>
-              <dd class="text-base font-semibold tabular-nums">
-                {{ formatNumber(overview.cancelled_mtd) }}
-              </dd>
-            </div>
-            <div class="border-t border-border/70 pt-5">
-              <dt class="text-xs text-muted-foreground">
-                {{ t("admin.overview.revenueThisMonth") }}
-              </dt>
-              <dd class="mt-2 flex flex-wrap items-baseline gap-2">
-                <span
-                  class="text-2xl font-semibold tracking-tight tabular-nums"
-                >
-                  {{ formatMoney(overview.revenue_this_month_cents) }}
-                </span>
-                <span
-                  v-if="revenueDelta"
-                  class="inline-flex items-center gap-0.5 text-xs font-medium"
-                  :class="revenueDelta.up ? 'text-primary' : 'text-destructive'"
-                >
-                  <Icon
-                    :name="
-                      revenueDelta.up
-                        ? 'lucide:arrow-up-right'
-                        : 'lucide:arrow-down-right'
-                    "
-                    class="h-3.5 w-3.5"
-                    aria-hidden="true"
-                  />
-                  {{ formatNumber(revenueDelta.pct) }}%
-                </span>
-              </dd>
-              <dd class="mt-2 text-xs leading-5 text-muted-foreground">
-                {{
-                  t("admin.overview.versusLastMonth", {
-                    amount: formatMoney(overview.revenue_last_month_cents),
-                  })
-                }}
-              </dd>
-            </div>
-          </dl>
         </section>
       </div>
-
-      <section aria-labelledby="payments-heading">
-        <div class="mb-5">
-          <h2 id="payments-heading" class="text-sm font-semibold">
-            {{ t("admin.overview.recentPayments") }}
-          </h2>
-          <p class="mt-1 text-xs leading-5 text-muted-foreground">
-            {{ t("adminShell.paymentsDescription") }}
-          </p>
-        </div>
-        <div class="overflow-x-auto">
-          <table class="w-full text-sm">
-            <TableHeader class="border-b border-border/70">
-              <TableRow class="hover:bg-transparent">
-                <TableHead class="h-9 pl-0 text-xs">{{
-                  t("admin.overview.team")
-                }}</TableHead>
-                <TableHead class="h-9 text-right text-xs">{{
-                  t("admin.overview.amount")
-                }}</TableHead>
-                <TableHead class="h-9 pr-0 text-right text-xs">{{
-                  t("admin.overview.date")
-                }}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              <TableRow
-                v-for="(payment, index) in overview.recent_payments"
-                :key="`${payment.team_id}-${index}`"
-                class="border-border/60 hover:bg-muted/30"
-              >
-                <TableCell class="py-3.5 pl-0 font-medium">{{
-                  payment.team_name
-                }}</TableCell>
-                <TableCell class="text-right font-medium tabular-nums">
-                  {{
-                    (payment.total / 100).toLocaleString(locale, {
-                      style: "currency",
-                      currency: payment.currency || currency,
-                    })
-                  }}
-                </TableCell>
-                <TableCell
-                  class="whitespace-nowrap pr-0 text-right text-xs text-muted-foreground"
-                >
-                  {{ formatDate(payment.ordered_at) }}
-                </TableCell>
-              </TableRow>
-              <TableRow v-if="overview.recent_payments.length === 0">
-                <TableCell
-                  colspan="3"
-                  class="py-12 text-center text-sm text-muted-foreground"
-                >
-                  {{ t("admin.overview.noPayments") }}
-                </TableCell>
-              </TableRow>
-            </TableBody>
-          </table>
-        </div>
-      </section>
     </template>
   </div>
 </template>

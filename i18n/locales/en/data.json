@@ -36,7 +36,10 @@
       "perPage": "{count} per page",
       "prev": "Prev",
       "previous": "Previous",
-      "next": "Next"
+      "next": "Next",
+      "range": "{from}–{to} of {total}",
+      "rowsPerPage": "Rows per page",
+      "pageOf": "Page {page} of {total}"
     },
     "clauses": {
       "equals": "Equals",
