@@ -952,18 +952,56 @@ export interface RevenueMonth {
   total: number;
 }
 
+export interface OverviewPlan {
+  plan_id: string;
+  name: string;
+  subscriptions: number;
+  mrr_cents: number;
+}
+
+export interface CountMonth {
+  month: string;
+  count: number;
+}
+
+export interface RecentSignup {
+  id: string;
+  name: string;
+  email: string;
+  created_at?: string | null;
+}
+
+export interface OverviewPlatform {
+  servers: number;
+  servers_running: number;
+  servers_provisioning: number;
+  servers_failed: number;
+  sites: number;
+  deployments_7d: number;
+  failures_7d: number;
+}
+
 export interface AdminOverview {
   currency: string;
   mrr_cents: number;
   total_revenue_cents: number;
   active_subscriptions: number;
   trial_subscriptions: number;
+  past_due_subscriptions: number;
+  trials_ending_soon: number;
   new_subscriptions_mtd: number;
   cancelled_mtd: number;
   revenue_this_month_cents: number;
   revenue_last_month_cents: number;
   recent_payments: RecentPayment[];
   revenue_trend: RevenueMonth[];
+  plan_breakdown: OverviewPlan[];
+  total_users: number;
+  new_users_this_month: number;
+  new_users_last_month: number;
+  signup_trend: CountMonth[];
+  recent_signups: RecentSignup[];
+  platform: OverviewPlatform;
 }
 
 export interface AdminFailure {

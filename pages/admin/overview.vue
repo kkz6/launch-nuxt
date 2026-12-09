@@ -7,6 +7,7 @@ import { toast } from "vue-sonner";
 import type { AdminOverview } from "~/types";
 import { adminService } from "~/services/adminService";
 import PageHeader from "~/components/admin/PageHeader.vue";
+import AdminSparkline from "~/components/admin/Sparkline.vue";
 import { Button } from "~/components/ui/button";
 
 definePageMeta({
@@ -79,28 +80,48 @@ const formatDate = (date?: string | null): string => {
 const formatNumber = (value: number): string =>
   value.toLocaleString(locale.value);
 
-const initial = (name: string): string =>
-  (name.trim()[0] || "?").toUpperCase();
+const initial = (name: string): string => (name.trim()[0] || "?").toUpperCase();
 
-// The list sits beside the revenue chart; six rows keep both cards level.
-const RECENT_PAYMENTS_SHOWN = 6;
+// Percentage change between two periods; none when the earlier one is empty,
+// so a first month never reads as infinite growth.
+const change = (current: number, previous: number) => {
+  if (!previous) return null;
+  const pct = Math.round(((current - previous) / previous) * 100);
+  return { pct: Math.abs(pct), up: pct >= 0 };
+};
+
+// The three bottom cards sit side by side; five rows keep them level.
+const LIST_ROWS = 5;
 const recentPayments = computed(
-  () => overview.value?.recent_payments.slice(0, RECENT_PAYMENTS_SHOWN) ?? [],
+  () => overview.value?.recent_payments.slice(0, LIST_ROWS) ?? [],
+);
+const recentSignups = computed(
+  () => overview.value?.recent_signups.slice(0, LIST_ROWS) ?? [],
 );
 
-const revenueDelta = computed(() => {
-  if (!overview.value) return null;
-  const current = overview.value.revenue_this_month_cents;
-  const previous = overview.value.revenue_last_month_cents;
-  if (previous === 0) return null;
-  const pct = ((current - previous) / previous) * 100;
-  return { pct: Math.abs(Math.round(pct)), up: pct >= 0 };
-});
+interface Stat {
+  key: string;
+  label: string;
+  value: string;
+  hint: string;
+  delta?: { pct: number; up: boolean } | null;
+  trend?: number[];
+  trendLabel?: string;
+}
 
-const stats = computed(() => {
+const stats = computed<Stat[]>(() => {
   const data = overview.value;
   if (!data) return [];
   return [
+    {
+      key: "mrr",
+      label: t("adminShell.monthlyRevenue"),
+      value: formatMoney(data.mrr_cents),
+      hint: t("adminShell.mrrBreakdown", {
+        active: formatNumber(data.active_subscriptions),
+        trial: formatNumber(data.trial_subscriptions),
+      }),
+    },
     {
       key: "month",
       label: t("admin.overview.revenueThisMonth"),
@@ -111,34 +132,174 @@ const stats = computed(() => {
               amount: formatMoney(data.revenue_last_month_cents),
             })
           : t("adminShell.noPaymentsLastMonth"),
-    },
-    {
-      key: "mrr",
-      label: t("adminShell.monthlyRevenue"),
-      value: formatMoney(data.mrr_cents),
-      hint: t("adminShell.mrrHint"),
-    },
-    {
-      key: "lifetime",
-      label: t("adminShell.lifetimeRevenueLabel"),
-      value: formatMoney(data.total_revenue_cents),
-      hint: t("adminShell.lifetimeRevenue"),
+      delta: change(
+        data.revenue_this_month_cents,
+        data.revenue_last_month_cents,
+      ),
+      trend: data.revenue_trend.map((m) => m.total),
+      trendLabel: t("adminShell.revenueTrendLabel"),
     },
     {
       key: "subscriptions",
       label: t("adminShell.activeSubscriptionsLabel"),
       value: formatNumber(data.active_subscriptions),
-      hint: t("adminShell.subscriptionsHint", {
+      hint: t("adminShell.subscriptionsMonth", {
         created: formatNumber(data.new_subscriptions_mtd),
         cancelled: formatNumber(data.cancelled_mtd),
-        trial: formatNumber(data.trial_subscriptions),
       }),
+    },
+    {
+      key: "users",
+      label: t("adminShell.usersLabel"),
+      value: formatNumber(data.total_users),
+      hint: t("adminShell.usersJoined", {
+        count: formatNumber(data.new_users_this_month),
+      }),
+      delta: change(data.new_users_this_month, data.new_users_last_month),
+      trend: data.signup_trend.map((m) => m.count),
+      trendLabel: t("adminShell.signupTrendLabel"),
+    },
+  ];
+});
+
+// Items worth a look today. The strip is hidden when there are none.
+const attention = computed(() => {
+  const data = overview.value;
+  if (!data) return [];
+  return [
+    {
+      key: "past-due",
+      count: data.past_due_subscriptions,
+      icon: "lucide:credit-card",
+      label: t("adminShell.pastDue", { count: data.past_due_subscriptions }),
+      to: "/admin/users",
+    },
+    {
+      key: "trials",
+      count: data.trials_ending_soon,
+      icon: "lucide:hourglass",
+      label: t("adminShell.trialsEnding", { count: data.trials_ending_soon }),
+      to: "/admin/users",
+    },
+    {
+      key: "servers",
+      count: data.platform.servers_failed,
+      icon: "lucide:server-crash",
+      label: t("adminShell.serversFailed", {
+        count: data.platform.servers_failed,
+      }),
+      to: "/admin/servers",
+    },
+    {
+      key: "failures",
+      count: data.platform.failures_7d,
+      icon: "lucide:triangle-alert",
+      label: t("adminShell.recentFailures", {
+        count: data.platform.failures_7d,
+      }),
+      to: "/admin/failures",
+    },
+  ].filter((item) => item.count > 0);
+});
+
+// Plans are tiers ordered by price, so their shades step from light to dark.
+const PLAN_SHADES = ["bg-foreground/30", "bg-foreground/60", "bg-foreground"];
+const OTHER_SHADE = "bg-muted-foreground/25";
+
+const plans = computed(() => {
+  const breakdown = overview.value?.plan_breakdown ?? [];
+  const total = breakdown.reduce((sum, plan) => sum + plan.subscriptions, 0);
+  let tier = 0;
+  return breakdown.map((plan) => {
+    const other = plan.plan_id === "other";
+    const shade = other
+      ? OTHER_SHADE
+      : PLAN_SHADES[Math.min(tier++, PLAN_SHADES.length - 1)]!;
+    return {
+      ...plan,
+      name: other ? t("adminShell.otherPlan") : plan.name,
+      shade,
+      share: total ? Math.round((plan.subscriptions / total) * 100) : 0,
+    };
+  });
+});
+const planSubscriptions = computed(() =>
+  plans.value.reduce((sum, plan) => sum + plan.subscriptions, 0),
+);
+
+const serverSegments = computed(() => {
+  const platform = overview.value?.platform;
+  if (!platform) return [];
+  const other = Math.max(
+    platform.servers -
+      platform.servers_running -
+      platform.servers_provisioning -
+      platform.servers_failed,
+    0,
+  );
+  return [
+    {
+      key: "running",
+      label: t("adminShell.serversRunning"),
+      count: platform.servers_running,
+      shade: "bg-emerald-500",
+    },
+    {
+      key: "provisioning",
+      label: t("adminShell.serversProvisioning"),
+      count: platform.servers_provisioning,
+      shade: "bg-amber-500",
+    },
+    {
+      key: "failed",
+      label: t("adminShell.serversFailedLabel"),
+      count: platform.servers_failed,
+      shade: "bg-red-500",
+    },
+    {
+      key: "other",
+      label: t("adminShell.serversOther"),
+      count: other,
+      shade: "bg-muted-foreground/30",
+    },
+  ];
+});
+
+const activity = computed(() => {
+  const platform = overview.value?.platform;
+  if (!platform) return [];
+  return [
+    {
+      key: "sites",
+      label: t("adminShell.sitesLabel"),
+      value: platform.sites,
+      to: null,
+    },
+    {
+      key: "deployments",
+      label: t("adminShell.deploymentsWeek"),
+      value: platform.deployments_7d,
+      to: null,
+    },
+    {
+      key: "failures",
+      label: t("adminShell.failuresWeek"),
+      value: platform.failures_7d,
+      to: "/admin/failures",
     },
   ];
 });
 
 useAdminLiveUpdates(fetchOverview, {
-  resources: ["subscription", "team", "user", "invitation"],
+  resources: [
+    "subscription",
+    "team",
+    "user",
+    "invitation",
+    "server",
+    "site",
+    "deployment",
+  ],
 });
 
 onMounted(() => fetchOverview());
@@ -199,75 +360,110 @@ onMounted(() => fetchOverview());
       v-if="isLoading && !overview"
       role="status"
       :aria-label="t('adminShell.loading')"
-      class="space-y-6"
+      class="space-y-4"
     >
       <span class="sr-only">{{ t("adminShell.loading") }}</span>
       <div
-        class="grid grid-cols-1 gap-px overflow-hidden rounded-xl border bg-border/70 sm:grid-cols-2 xl:grid-cols-4"
+        class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
         aria-hidden="true"
       >
         <div
           v-for="n in 4"
           :key="n"
-          class="animate-pulse space-y-3 bg-card p-5"
+          class="animate-pulse space-y-3 rounded-xl border bg-card p-5"
         >
           <div class="h-3 w-24 rounded bg-muted" />
           <div class="h-7 w-28 rounded bg-muted" />
           <div class="h-3 w-36 rounded bg-muted" />
         </div>
       </div>
-      <div class="grid gap-6 lg:grid-cols-5" aria-hidden="true">
-        <div class="h-80 animate-pulse rounded-xl border bg-muted/30 lg:col-span-3" />
-        <div class="h-80 animate-pulse rounded-xl border bg-muted/30 lg:col-span-2" />
+      <div class="grid gap-4 lg:grid-cols-3" aria-hidden="true">
+        <div
+          class="h-80 animate-pulse rounded-xl border bg-muted/30 lg:col-span-2"
+        />
+        <div class="h-80 animate-pulse rounded-xl border bg-muted/30" />
       </div>
     </div>
 
-    <template v-if="overview">
-      <dl
-        class="grid grid-cols-1 gap-px overflow-hidden rounded-xl border bg-border/70 sm:grid-cols-2 xl:grid-cols-4"
+    <div v-if="overview" class="space-y-4">
+      <section
+        v-if="attention.length"
+        :aria-label="t('adminShell.needsAttention')"
+        class="flex flex-wrap items-center gap-x-1 gap-y-1.5 rounded-xl border border-amber-500/25 bg-amber-500/[0.06] px-3 py-2"
       >
+        <span
+          class="mr-2 inline-flex items-center gap-1.5 pl-1 text-xs font-semibold text-amber-800 dark:text-amber-300"
+        >
+          <Icon name="lucide:bell-dot" class="h-3.5 w-3.5" aria-hidden="true" />
+          {{ t("adminShell.needsAttention") }}
+        </span>
+        <NuxtLink
+          v-for="item in attention"
+          :key="item.key"
+          :to="item.to"
+          class="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-foreground/85 transition-colors hover:bg-amber-500/10 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <Icon
+            :name="item.icon"
+            class="h-3.5 w-3.5 text-muted-foreground"
+            aria-hidden="true"
+          />
+          {{ item.label }}
+        </NuxtLink>
+      </section>
+
+      <dl class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <div
           v-for="stat in stats"
           :key="stat.key"
-          class="min-w-0 bg-card px-5 py-5"
+          class="flex min-w-0 flex-col rounded-xl border bg-card px-5 pb-4 pt-5"
         >
           <dt class="text-[13px] font-medium text-muted-foreground">
             {{ stat.label }}
           </dt>
-          <dd class="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1">
-            <span
-              class="text-[1.75rem] font-semibold leading-none tracking-tight tabular-nums text-foreground"
-              >{{ stat.value }}</span
-            >
-            <span
-              v-if="stat.key === 'month' && revenueDelta"
-              class="inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-xs font-medium tabular-nums"
-              :class="
-                revenueDelta.up
-                  ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
-                  : 'bg-red-500/10 text-red-700 dark:text-red-400'
-              "
-            >
-              <Icon
-                :name="
-                  revenueDelta.up ? 'lucide:arrow-up-right' : 'lucide:arrow-down-right'
+          <dd class="mt-2 flex min-h-8 items-end justify-between gap-3">
+            <span class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+              <span
+                class="text-[1.75rem] font-semibold leading-none tracking-tight tabular-nums text-foreground"
+                >{{ stat.value }}</span
+              >
+              <span
+                v-if="stat.delta"
+                class="inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-xs font-medium tabular-nums"
+                :class="
+                  stat.delta.up
+                    ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
+                    : 'bg-red-500/10 text-red-700 dark:text-red-400'
                 "
-                class="h-3 w-3"
-                aria-hidden="true"
-              />
-              {{ formatNumber(revenueDelta.pct) }}%
+              >
+                <Icon
+                  :name="
+                    stat.delta.up
+                      ? 'lucide:arrow-up-right'
+                      : 'lucide:arrow-down-right'
+                  "
+                  class="h-3 w-3"
+                  aria-hidden="true"
+                />
+                {{ formatNumber(stat.delta.pct) }}%
+              </span>
             </span>
+            <AdminSparkline
+              v-if="stat.trend"
+              :values="stat.trend"
+              :label="stat.trendLabel || ''"
+            />
           </dd>
-          <dd class="mt-2.5 truncate text-xs text-muted-foreground">
+          <dd class="mt-3 truncate text-xs text-muted-foreground">
             {{ stat.hint }}
           </dd>
         </div>
       </dl>
 
-      <div class="grid items-start gap-6 lg:grid-cols-5">
+      <div class="grid items-stretch gap-4 lg:grid-cols-3">
         <section
           aria-labelledby="revenue-heading"
-          class="flex min-w-0 flex-col rounded-xl border bg-card lg:col-span-3"
+          class="flex min-w-0 flex-col rounded-xl border bg-card lg:col-span-2"
         >
           <header
             class="flex items-start justify-between gap-4 border-b border-border/70 px-5 py-4"
@@ -280,12 +476,16 @@ onMounted(() => fetchOverview());
                 {{ t("adminShell.revenueDescription") }}
               </p>
             </div>
-            <span
-              class="shrink-0 rounded-md border px-1.5 py-0.5 font-mono text-[11px] font-medium text-muted-foreground"
-              >USD</span
-            >
+            <div class="shrink-0 text-right">
+              <p class="text-xs text-muted-foreground">
+                {{ t("adminShell.lifetimeRevenueLabel") }}
+              </p>
+              <p class="mt-0.5 text-sm font-semibold tabular-nums">
+                {{ formatMoney(overview.total_revenue_cents) }}
+              </p>
+            </div>
           </header>
-          <div class="flex h-[340px] flex-col px-3 pb-3 pt-5 sm:px-5">
+          <div class="flex h-[300px] flex-col px-3 pb-3 pt-4 sm:px-5">
             <AdminRevenueTrendChart
               v-if="overview.revenue_trend.length"
               class="flex-1"
@@ -297,7 +497,7 @@ onMounted(() => fetchOverview());
               class="flex flex-1 flex-col items-center justify-center px-4 text-center"
             >
               <Icon
-                name="lucide:chart-no-axes-column"
+                name="lucide:chart-area"
                 class="mb-3 h-6 w-6 text-muted-foreground/60"
                 aria-hidden="true"
               />
@@ -309,8 +509,191 @@ onMounted(() => fetchOverview());
         </section>
 
         <section
+          aria-labelledby="plans-heading"
+          class="flex min-w-0 flex-col rounded-xl border bg-card"
+        >
+          <header class="border-b border-border/70 px-5 py-4">
+            <h2 id="plans-heading" class="text-sm font-semibold">
+              {{ t("adminShell.plansTitle") }}
+            </h2>
+            <p class="mt-0.5 text-xs text-muted-foreground">
+              {{ t("adminShell.plansDescription") }}
+            </p>
+          </header>
+          <div
+            v-if="planSubscriptions"
+            class="flex flex-1 flex-col px-5 pb-5 pt-4"
+          >
+            <p class="text-xs text-muted-foreground">
+              <span
+                class="mr-1 text-2xl font-semibold tracking-tight tabular-nums text-foreground"
+                >{{ formatNumber(planSubscriptions) }}</span
+              >
+              {{ t("adminShell.planSubscriptions") }}
+            </p>
+            <div
+              class="mt-4 flex h-2 gap-0.5 overflow-hidden rounded-full"
+              role="img"
+              :aria-label="
+                plans.map((plan) => `${plan.name} ${plan.share}%`).join(', ')
+              "
+            >
+              <span
+                v-for="plan in plans.filter((p) => p.subscriptions > 0)"
+                :key="plan.plan_id"
+                class="h-full"
+                :class="plan.shade"
+                :style="{ flexGrow: plan.subscriptions }"
+              />
+            </div>
+            <ul class="mt-5 space-y-3.5">
+              <li
+                v-for="plan in plans"
+                :key="plan.plan_id"
+                class="flex items-center gap-3 text-sm"
+              >
+                <span
+                  class="h-2.5 w-2.5 shrink-0 rounded-full"
+                  :class="plan.shade"
+                  aria-hidden="true"
+                />
+                <span class="min-w-0 flex-1">
+                  <span class="block truncate font-medium">{{
+                    plan.name
+                  }}</span>
+                  <span class="block text-xs text-muted-foreground">{{
+                    t("adminShell.planCount", {
+                      count: plan.subscriptions,
+                      share: plan.share,
+                    })
+                  }}</span>
+                </span>
+                <span class="shrink-0 text-right">
+                  <span class="block font-medium tabular-nums">{{
+                    formatMoney(plan.mrr_cents)
+                  }}</span>
+                  <span class="block text-xs text-muted-foreground">{{
+                    t("adminShell.perMonth")
+                  }}</span>
+                </span>
+              </li>
+            </ul>
+          </div>
+          <div
+            v-else
+            class="flex flex-1 flex-col items-center justify-center px-6 py-16 text-center"
+          >
+            <Icon
+              name="lucide:layers"
+              class="mb-3 h-6 w-6 text-muted-foreground/60"
+              aria-hidden="true"
+            />
+            <p class="text-sm text-muted-foreground">
+              {{ t("adminShell.noPlans") }}
+            </p>
+          </div>
+        </section>
+      </div>
+
+      <div class="grid items-stretch gap-4 lg:grid-cols-3">
+        <section
+          aria-labelledby="platform-heading"
+          class="flex min-w-0 flex-col rounded-xl border bg-card"
+        >
+          <header
+            class="flex items-start justify-between gap-4 border-b border-border/70 px-5 py-4"
+          >
+            <div>
+              <h2 id="platform-heading" class="text-sm font-semibold">
+                {{ t("adminShell.platformTitle") }}
+              </h2>
+              <p class="mt-0.5 text-xs text-muted-foreground">
+                {{ t("adminShell.platformDescription") }}
+              </p>
+            </div>
+            <NuxtLink
+              to="/admin/servers"
+              class="shrink-0 rounded text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >{{ t("adminShell.viewServers") }}</NuxtLink
+            >
+          </header>
+          <div class="flex flex-1 flex-col px-5 pb-5 pt-4">
+            <p class="text-xs text-muted-foreground">
+              <span
+                class="mr-1 text-2xl font-semibold tracking-tight tabular-nums text-foreground"
+                >{{ formatNumber(overview.platform.servers) }}</span
+              >
+              {{ t("adminShell.serversLabel") }}
+            </p>
+            <div
+              v-if="overview.platform.servers"
+              class="mt-4 flex h-2 gap-0.5 overflow-hidden rounded-full"
+              role="img"
+              :aria-label="
+                serverSegments
+                  .map((segment) => `${segment.label} ${segment.count}`)
+                  .join(', ')
+              "
+            >
+              <span
+                v-for="segment in serverSegments.filter((s) => s.count > 0)"
+                :key="segment.key"
+                class="h-full"
+                :class="segment.shade"
+                :style="{ flexGrow: segment.count }"
+              />
+            </div>
+            <div v-else class="mt-4 h-2 rounded-full bg-muted" />
+            <ul class="mt-4 grid grid-cols-2 gap-x-6 gap-y-2">
+              <li
+                v-for="segment in serverSegments"
+                :key="segment.key"
+                class="flex items-center gap-2 text-xs"
+              >
+                <span
+                  class="h-2 w-2 shrink-0 rounded-full"
+                  :class="segment.shade"
+                  aria-hidden="true"
+                />
+                <span class="min-w-0 flex-1 truncate text-muted-foreground">{{
+                  segment.label
+                }}</span>
+                <span class="font-medium tabular-nums">{{
+                  formatNumber(segment.count)
+                }}</span>
+              </li>
+            </ul>
+            <dl
+              class="mt-auto grid grid-cols-3 divide-x divide-border/70 border-t border-border/70 pt-4"
+            >
+              <div
+                v-for="item in activity"
+                :key="item.key"
+                class="min-w-0 px-3 first:pl-0 last:pr-0"
+              >
+                <dt class="truncate text-xs text-muted-foreground">
+                  {{ item.label }}
+                </dt>
+                <dd class="mt-1 text-lg font-semibold tabular-nums">
+                  <NuxtLink
+                    v-if="item.to"
+                    :to="item.to"
+                    class="rounded hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    :class="{
+                      'text-red-600 dark:text-red-400': item.value > 0,
+                    }"
+                    >{{ formatNumber(item.value) }}</NuxtLink
+                  >
+                  <template v-else>{{ formatNumber(item.value) }}</template>
+                </dd>
+              </div>
+            </dl>
+          </div>
+        </section>
+
+        <section
           aria-labelledby="payments-heading"
-          class="flex min-w-0 flex-col rounded-xl border bg-card lg:col-span-2"
+          class="flex min-w-0 flex-col rounded-xl border bg-card"
         >
           <header class="border-b border-border/70 px-5 py-4">
             <h2 id="payments-heading" class="text-sm font-semibold">
@@ -320,10 +703,7 @@ onMounted(() => fetchOverview());
               {{ t("adminShell.paymentsDescription") }}
             </p>
           </header>
-          <ul
-            v-if="overview.recent_payments.length"
-            class="divide-y divide-border/60"
-          >
+          <ul v-if="recentPayments.length" class="divide-y divide-border/60">
             <li
               v-for="(payment, index) in recentPayments"
               :key="`${payment.team_id}-${index}`"
@@ -364,7 +744,71 @@ onMounted(() => fetchOverview());
             </p>
           </div>
         </section>
+
+        <section
+          aria-labelledby="signups-heading"
+          class="flex min-w-0 flex-col rounded-xl border bg-card"
+        >
+          <header
+            class="flex items-start justify-between gap-4 border-b border-border/70 px-5 py-4"
+          >
+            <div>
+              <h2 id="signups-heading" class="text-sm font-semibold">
+                {{ t("adminShell.recentSignups") }}
+              </h2>
+              <p class="mt-0.5 text-xs text-muted-foreground">
+                {{ t("adminShell.signupsDescription") }}
+              </p>
+            </div>
+            <NuxtLink
+              to="/admin/users"
+              class="shrink-0 rounded text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >{{ t("adminShell.viewUsers") }}</NuxtLink
+            >
+          </header>
+          <ul v-if="recentSignups.length" class="divide-y divide-border/60">
+            <li v-for="signup in recentSignups" :key="signup.id">
+              <NuxtLink
+                :to="`/admin/users/${signup.id}`"
+                class="flex items-center gap-3 px-5 py-2.5 transition-colors hover:bg-muted/40 focus-visible:bg-muted/40 focus-visible:outline-none"
+              >
+                <span
+                  aria-hidden="true"
+                  class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border bg-background text-xs font-semibold text-foreground/80"
+                  >{{ initial(signup.name || signup.email) }}</span
+                >
+                <span class="min-w-0 flex-1">
+                  <span class="block truncate text-sm font-medium">{{
+                    signup.name || signup.email
+                  }}</span>
+                  <span class="block truncate text-xs text-muted-foreground">{{
+                    signup.email
+                  }}</span>
+                </span>
+                <time
+                  v-if="signup.created_at"
+                  :datetime="signup.created_at"
+                  class="shrink-0 text-xs text-muted-foreground"
+                  >{{ formatDate(signup.created_at) }}</time
+                >
+              </NuxtLink>
+            </li>
+          </ul>
+          <div
+            v-else
+            class="flex flex-1 flex-col items-center justify-center px-6 py-16 text-center"
+          >
+            <Icon
+              name="lucide:user-plus"
+              class="mb-3 h-6 w-6 text-muted-foreground/60"
+              aria-hidden="true"
+            />
+            <p class="text-sm text-muted-foreground">
+              {{ t("adminShell.noSignups") }}
+            </p>
+          </div>
+        </section>
       </div>
-    </template>
+    </div>
   </div>
 </template>
