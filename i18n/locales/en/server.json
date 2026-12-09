@@ -1268,6 +1268,7 @@
       "serviceInstalled": "Installed {name}",
       "serviceInstalling": "Installing {name}",
       "stepDescriptions": {
+        "waitingForProvisioning": "Waiting for provisioning to start",
         "connectingServer": "Waiting for server to connect",
         "detectOs": "Detect the operating system, version, architecture and kernel",
         "configureFirewall": "Configure the firewall with the default rules (SSH, HTTP, HTTPS)",

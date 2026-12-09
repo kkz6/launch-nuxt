@@ -1268,6 +1268,7 @@
       "serviceInstalled": "{name}をインストールしました",
       "serviceInstalling": "{name}をインストール中です",
       "stepDescriptions": {
+        "waitingForProvisioning": "プロビジョニングの開始を待っています",
         "connectingServer": "サーバーへの接続を待っています",
         "detectOs": "OS、バージョン、アーキテクチャ、カーネルを検出します",
         "configureFirewall": "デフォルトルール（SSH、HTTP、HTTPS）でファイアウォールを設定します",

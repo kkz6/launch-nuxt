@@ -136,6 +136,7 @@ const progressPercent = computed(() => {
 });
 
 const provisionStepKeys: Record<string, string> = {
+  waiting_for_provisioning: "waitingForProvisioning",
   connecting_server: "connectingServer",
   detect_os: "detectOs",
   configure_firewall: "configureFirewall",
@@ -472,7 +473,10 @@ const currentStepLabel = computed(() => {
               </div>
 
               <span
-                v-if="step.status === 'current'"
+                v-if="
+                  step.status === 'current' &&
+                  step.name !== 'waiting_for_provisioning'
+                "
                 class="flex-shrink-0 inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-primary"
               >
                 {{ t("server.provisionStatus.inProgress") }}
