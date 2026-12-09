@@ -6,6 +6,7 @@ const { t } = useI18n();
 
 defineProps<{
   config?: EmptyStateDef | null;
+  compact?: boolean;
 }>();
 </script>
 <template>
@@ -27,7 +28,7 @@ defineProps<{
         <line x1="9" y1="21" x2="9" y2="9" />
       </svg>
     </div>
-    <h3 class="text-lg font-semibold">
+    <h3 :class="compact ? 'text-sm font-medium' : 'text-lg font-semibold'">
       {{ config?.title ?? t("data.noResults") }}
     </h3>
     <p v-if="config?.message" class="mt-1 text-sm text-muted-foreground">

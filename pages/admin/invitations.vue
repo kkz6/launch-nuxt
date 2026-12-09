@@ -184,7 +184,7 @@ useAdminLiveUpdates(() => table.value?.refresh(), {
 </script>
 
 <template>
-  <div class="space-y-7">
+  <div class="space-y-6">
     <AdminPageHeader
       :title="t('admin.common.invitations')"
       :description="t('adminDirectory.invitations.description')"
@@ -197,7 +197,7 @@ useAdminLiveUpdates(() => table.value?.refresh(), {
       </template>
     </AdminPageHeader>
 
-    <section aria-labelledby="invitations-directory-title" class="space-y-4">
+    <section aria-labelledby="invitations-directory-title">
       <div class="sr-only">
         <h2 id="invitations-directory-title" class="font-semibold">
           {{ t("adminDirectory.invitations.directoryTitle") }}
@@ -206,13 +206,16 @@ useAdminLiveUpdates(() => table.value?.refresh(), {
           {{ t("adminDirectory.invitations.directoryDescription") }}
         </p>
       </div>
-      <div class="admin-directory">
-        <DataTable
-          ref="table"
-          endpoint="/admin/invitations/table"
-          :row-actions-filter="filterServerActions"
-        />
-      </div>
+      <DataTable
+        ref="table"
+        endpoint="/admin/invitations/table"
+        appearance="card"
+        :row-actions-filter="filterServerActions"
+      >
+        <template #cell-email="{ value }">
+          <span class="font-medium">{{ value }}</span>
+        </template>
+      </DataTable>
     </section>
 
     <!-- Invite user dialog -->

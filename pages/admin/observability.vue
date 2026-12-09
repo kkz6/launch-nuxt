@@ -132,7 +132,7 @@ function formatDecimal(value: number, digits: number): string {
 </script>
 
 <template>
-  <div class="space-y-7">
+  <div class="space-y-6">
     <!-- Header -->
     <AdminPageHeader
       :title="t('admin.observability.title')"
@@ -201,59 +201,59 @@ function formatDecimal(value: number, digits: number): string {
     <template v-else-if="snapshot">
       <!-- Runtime summary -->
       <div
-        class="grid grid-cols-2 gap-x-8 gap-y-5 border-y border-border/70 py-5 sm:grid-cols-3 xl:grid-cols-5"
+        class="grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border/70 sm:grid-cols-3 xl:grid-cols-5"
       >
-        <div class="min-w-0">
+        <div class="min-w-0 bg-card px-5 py-5">
           <div class="mb-2">
-            <h2 class="text-xs font-medium text-muted-foreground">
+            <h2 class="text-[13px] font-medium text-muted-foreground">
               {{ t("admin.observability.uptime") }}
             </h2>
           </div>
           <div>
-            <p class="text-2xl font-semibold tracking-tight tabular-nums">
+            <p class="text-[1.75rem] font-semibold leading-none tracking-tight tabular-nums">
               {{ snapshot.runtime.uptime }}
             </p>
           </div>
         </div>
 
-        <div class="min-w-0">
+        <div class="min-w-0 bg-card px-5 py-5">
           <div class="mb-2">
-            <h2 class="text-xs font-medium text-muted-foreground">
+            <h2 class="text-[13px] font-medium text-muted-foreground">
               {{ t("admin.observability.goroutines") }}
             </h2>
           </div>
           <div>
-            <p class="text-2xl font-semibold tracking-tight tabular-nums">
+            <p class="text-[1.75rem] font-semibold leading-none tracking-tight tabular-nums">
               {{ formatNumber(snapshot.runtime.goroutines) }}
             </p>
           </div>
         </div>
 
-        <div class="min-w-0">
+        <div class="min-w-0 bg-card px-5 py-5">
           <div class="mb-2">
-            <h2 class="text-xs font-medium text-muted-foreground">
+            <h2 class="text-[13px] font-medium text-muted-foreground">
               {{ t("admin.observability.heapAlloc") }}
             </h2>
           </div>
           <div>
-            <p class="text-2xl font-semibold tracking-tight tabular-nums">
+            <p class="text-[1.75rem] font-semibold leading-none tracking-tight tabular-nums">
               {{ formatDecimal(snapshot.runtime.heap_alloc_mb, 1) }} MB
             </p>
-            <Progress :model-value="memoryPercent" class="mt-2 h-1.5" />
+            <Progress :model-value="memoryPercent" class="mt-3 h-1" />
           </div>
         </div>
 
-        <div class="min-w-0">
+        <div class="min-w-0 bg-card px-5 py-5">
           <div class="mb-2">
-            <h2 class="text-xs font-medium text-muted-foreground">
+            <h2 class="text-[13px] font-medium text-muted-foreground">
               {{ t("admin.observability.gcPauses") }}
             </h2>
           </div>
           <div>
-            <p class="text-2xl font-semibold tracking-tight tabular-nums">
+            <p class="text-[1.75rem] font-semibold leading-none tracking-tight tabular-nums">
               {{ formatDecimal(snapshot.runtime.last_gc_pause_ms, 2) }}ms
             </p>
-            <p class="mt-1 text-xs text-muted-foreground">
+            <p class="mt-2.5 text-xs text-muted-foreground">
               {{
                 t("admin.observability.cycles", {
                   count: formatNumber(snapshot.runtime.num_gc),
@@ -263,17 +263,17 @@ function formatDecimal(value: number, digits: number): string {
           </div>
         </div>
 
-        <div class="min-w-0">
+        <div class="min-w-0 bg-card px-5 py-5 col-span-2 xl:col-span-1">
           <div class="mb-2">
-            <h2 class="text-xs font-medium text-muted-foreground">
+            <h2 class="text-[13px] font-medium text-muted-foreground">
               {{ t("admin.observability.avgQuery") }}
             </h2>
           </div>
           <div>
-            <p class="text-2xl font-semibold tracking-tight tabular-nums">
+            <p class="text-[1.75rem] font-semibold leading-none tracking-tight tabular-nums">
               {{ formatDuration(snapshot.queries.avg_ms) }}
             </p>
-            <p class="mt-1 text-xs text-muted-foreground">
+            <p class="mt-2.5 text-xs text-muted-foreground">
               {{
                 t("admin.observability.total", {
                   count: formatNumber(snapshot.queries.total),
@@ -284,9 +284,9 @@ function formatDecimal(value: number, digits: number): string {
         </div>
       </div>
 
-      <div class="grid gap-x-12 gap-y-7 lg:grid-cols-2">
+      <div class="grid gap-6 lg:grid-cols-2">
         <!-- DB Pool -->
-        <section class="min-w-0">
+        <section class="min-w-0 rounded-xl border bg-card p-5">
           <div class="mb-5">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <h2 class="text-sm font-semibold">
@@ -360,7 +360,7 @@ function formatDecimal(value: number, digits: number): string {
         </section>
 
         <!-- Runtime Details -->
-        <section class="min-w-0">
+        <section class="min-w-0 rounded-xl border bg-card p-5">
           <div class="mb-5">
             <h2 class="text-sm font-semibold">
               {{ t("admin.observability.goRuntime") }}
@@ -424,10 +424,12 @@ function formatDecimal(value: number, digits: number): string {
       <!-- Query tabs -->
       <section
         aria-labelledby="query-analysis-title"
-        class="min-w-0 border-t border-border/70 pt-6"
+        class="min-w-0 overflow-hidden rounded-xl border bg-card px-5 pt-5"
       >
         <div class="mb-5 flex items-start gap-3">
-          <div class="pt-0.5 text-primary">
+          <div
+            class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border/70 bg-muted/50 text-muted-foreground"
+          >
             <Icon name="lucide:database" class="h-4 w-4" />
           </div>
           <div class="min-w-0">
@@ -512,7 +514,7 @@ function formatDecimal(value: number, digits: number): string {
                 })
               }}
             </p>
-            <div class="min-w-0 overflow-x-auto">
+            <div class="-mx-5 min-w-0 overflow-x-auto border-t border-border/70 [&_td:first-child]:pl-5 [&_td:last-child]:pr-5 [&_th:first-child]:pl-5 [&_th:last-child]:pr-5 [&_th]:h-10 [&_th]:whitespace-nowrap [&_th]:text-[11px] [&_th]:font-medium [&_th]:uppercase [&_th]:tracking-wider [&_th]:text-muted-foreground [&_thead]:bg-muted/30">
               <Table borderless>
                 <TableHeader>
                   <TableRow>
@@ -616,7 +618,7 @@ function formatDecimal(value: number, digits: number): string {
                 })
               }}
             </p>
-            <div class="min-w-0 overflow-x-auto">
+            <div class="-mx-5 min-w-0 overflow-x-auto border-t border-border/70 [&_td:first-child]:pl-5 [&_td:last-child]:pr-5 [&_th:first-child]:pl-5 [&_th:last-child]:pr-5 [&_th]:h-10 [&_th]:whitespace-nowrap [&_th]:text-[11px] [&_th]:font-medium [&_th]:uppercase [&_th]:tracking-wider [&_th]:text-muted-foreground [&_thead]:bg-muted/30">
               <Table borderless>
                 <TableHeader>
                   <TableRow>
@@ -715,7 +717,7 @@ function formatDecimal(value: number, digits: number): string {
                   : t("admin.observability.legacyN1Explanation")
               }}
             </p>
-            <div class="min-w-0 overflow-x-auto">
+            <div class="-mx-5 min-w-0 overflow-x-auto border-t border-border/70 [&_td:first-child]:pl-5 [&_td:last-child]:pr-5 [&_th:first-child]:pl-5 [&_th:last-child]:pr-5 [&_th]:h-10 [&_th]:whitespace-nowrap [&_th]:text-[11px] [&_th]:font-medium [&_th]:uppercase [&_th]:tracking-wider [&_th]:text-muted-foreground [&_thead]:bg-muted/30">
               <Table borderless>
                 <TableHeader>
                   <TableRow>

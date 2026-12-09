@@ -9,9 +9,9 @@
 // Users page (v2-T13).
 
 import { differenceInCalendarDays } from "date-fns";
-import { Badge } from "~/components/ui/badge";
 import type { BadgeVariants } from "~/components/ui/badge";
 import type { AdminTeam } from "~/types";
+import { statusTone, toneDotClass } from "./statusTone";
 
 defineProps<{ value: AdminTeam[] | null | undefined }>();
 const { t } = useI18n();
@@ -59,22 +59,29 @@ const subscriptionBadge = (team: AdminTeam): SubBadge => {
 </script>
 
 <template>
-  <div class="flex max-w-xs flex-wrap gap-1.5">
-    <span
+  <ul class="flex max-w-sm flex-col gap-1">
+    <li
       v-for="team in value ?? []"
       :key="team.id"
-      class="inline-flex items-center gap-1 rounded-md border bg-muted/40 px-1.5 py-0.5 text-xs"
+      class="flex min-w-0 items-center gap-2 text-sm"
     >
-      <span class="font-medium">{{ team.name }}</span>
-      <Badge :variant="subscriptionBadge(team).variant">
+      <span class="truncate">{{ team.name }}</span>
+      <span
+        class="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground"
+      >
+        <span
+          class="h-1.5 w-1.5 rounded-full"
+          :class="toneDotClass[statusTone(subscriptionBadge(team).variant)]"
+          aria-hidden="true"
+        />
         {{ subscriptionBadge(team).label }}
-      </Badge>
-    </span>
-    <span
+      </span>
+    </li>
+    <li
       v-if="!value || value.length === 0"
-      class="text-xs text-muted-foreground"
+      class="text-sm text-muted-foreground"
     >
       —
-    </span>
-  </div>
+    </li>
+  </ul>
 </template>

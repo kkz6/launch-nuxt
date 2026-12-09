@@ -1,6 +1,10 @@
 <script setup lang="ts">
-import { computed, useSlots } from "vue";
+import { computed, provide, useSlots } from "vue";
 import { cn } from "~/utils";
+import {
+  tableAppearanceKey,
+  type TableAppearance,
+} from "./columns/statusTone";
 import { useTable } from "~/composables/useTable";
 import { useActions } from "~/composables/useActions";
 import { useExport } from "~/composables/useExport";
@@ -31,6 +35,9 @@ const props = withDefaults(
     // hide actions the current user isn't allowed to invoke (the backend is
     // the real gate via 403, this is purely UX). Returns the actions to show.
     rowActionsFilter?: (actions: any[], row: any) => any[];
+    // "card" renders the toolbar, table and pagination inside one bordered
+    // card with soft status pills (the admin directory look).
+    appearance?: TableAppearance;
   }>(),
   {
     defaultPerPage: 15,
@@ -40,8 +47,12 @@ const props = withDefaults(
     borderless: false,
     headers: () => ({}),
     rowActionsFilter: undefined,
+    appearance: "default",
   },
 );
+
+const isCard = computed(() => props.appearance === "card");
+provide(tableAppearanceKey, props.appearance);
 
 const emit = defineEmits<{
   "row-click": [row: any];
@@ -137,6 +148,25 @@ const skeletonRowCount = computed(() =>
 );
 const skeletonWidths = ["70%", "45%", "60%", "35%", "55%", "50%"];
 
+const hasToolbar = computed(
+  () =>
+    !!meta.value &&
+    (meta.value.search.enabled ||
+      hasSelection.value ||
+      meta.value.filters.length > 0 ||
+      meta.value.columns.some((c) => c.toggleable) ||
+      meta.value.exports.length > 0),
+);
+
+// Card tables mute secondary data (dates, timestamps) so names and statuses
+// lead each row.
+function cardCellClass(col: { type: string }): string {
+  if (!isCard.value) return "";
+  return col.type === "date" || col.type === "datetime"
+    ? "whitespace-nowrap tabular-nums text-muted-foreground"
+    : "";
+}
+
 const hasBulkActions = computed(
   () => (meta.value?.actions.bulk.length ?? 0) > 0,
 );
@@ -182,14 +212,24 @@ async function handleConfirm() {
 defineExpose({ refresh });
 </script>
 <template>
-  <div ref="tableRef" class="w-full">
+  <div
+    ref="tableRef"
+    class="w-full"
+    :class="isCard ? 'overflow-hidden rounded-xl border bg-card' : ''"
+  >
     <!-- Header toolbar -->
-    <div class="flex flex-wrap items-center gap-2 pb-3">
+    <div
+      v-if="!isCard || hasToolbar || $slots['toolbar-start']"
+      class="flex flex-wrap items-center gap-2"
+      :class="isCard ? 'border-b border-border/70 px-4 py-3' : 'pb-3'"
+    >
+      <slot name="toolbar-start" />
       <SearchInput
         v-if="meta?.search.enabled"
         :model-value="search"
         :placeholder="meta.search.placeholder"
-        class="w-full sm:w-72"
+        :class="isCard ? 'w-full sm:w-80' : 'w-full sm:w-72'"
+        :compact="isCard"
         @update:model-value="setSearch"
       />
 
@@ -202,10 +242,13 @@ defineExpose({ refresh });
         @export="handleExport"
       />
 
+      <div v-if="isCard" class="hidden flex-1 sm:block" />
+
       <AddFilterDropdown
         v-if="meta?.filters.length"
         :filters="meta.filters"
         :active-filter-keys="Object.keys(activeFilters)"
+        :compact="isCard"
         @add="
           (key) =>
             addFilter(
@@ -220,6 +263,7 @@ defineExpose({ refresh });
         v-if="meta?.columns.some((c) => c.toggleable)"
         :columns="meta.columns"
         :visible-columns="visibleColumns"
+        :compact="isCard"
         @toggle="toggleColumn"
       />
 
@@ -235,7 +279,7 @@ defineExpose({ refresh });
       v-if="Object.keys(activeFilters).length > 0 && meta"
       :filters="meta.filters"
       :active-filters="activeFilters"
-      class="mb-4"
+      :class="isCard ? 'border-b border-border/70 px-4 py-3' : 'mb-4'"
       @update="(key, clause, value) => updateFilter(key, clause, value)"
       @remove="removeFilter"
     />
@@ -244,7 +288,8 @@ defineExpose({ refresh });
     <div
       v-if="loadError"
       role="alert"
-      class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/20 bg-destructive/5 p-4 text-sm"
+      class="flex flex-wrap items-center justify-between gap-3 border-destructive/20 bg-destructive/5 p-4 text-sm"
+      :class="isCard ? 'border-b' : 'mb-4 rounded-lg border'"
     >
       <div class="space-y-1">
         <p class="font-medium">{{ t("data.loadFailed") }}</p>
@@ -263,8 +308,8 @@ defineExpose({ refresh });
     </div>
     <div
       v-if="!loadError || data.length"
-      class="bg-card overflow-hidden"
-      :class="borderless ? 'border-y' : 'rounded-lg border'"
+      class="overflow-hidden bg-card"
+      :class="isCard ? '' : borderless ? 'border-y' : 'rounded-lg border'"
     >
       <div class="relative overflow-auto">
         <table
@@ -274,7 +319,9 @@ defineExpose({ refresh });
           <thead
             :class="
               cn(
-                'border-b bg-muted/40',
+                isCard
+                  ? 'border-b border-border/70 bg-muted/30'
+                  : 'border-b bg-muted/40',
                 meta?.stickyHeader &&
                   headerStuck &&
                   'sticky top-0 z-10 shadow-sm',
@@ -302,7 +349,9 @@ defineExpose({ refresh });
                 :key="col.key"
                 :class="
                   cn(
-                    'h-10 px-4 text-xs font-medium text-muted-foreground',
+                    isCard
+                      ? 'h-10 whitespace-nowrap px-4 text-[11px] font-medium uppercase tracking-wider text-muted-foreground first:pl-5 last:pr-5'
+                      : 'h-10 px-4 text-xs font-medium text-muted-foreground',
                     col.alignment === 'right'
                       ? 'text-right'
                       : col.alignment === 'center'
@@ -324,7 +373,11 @@ defineExpose({ refresh });
                 <button
                   v-if="col.sortable"
                   type="button"
-                  class="-mx-2 inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-left transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  class="-mx-2 inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-left transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  :class="{
+                    'uppercase tracking-wider': isCard,
+                    'text-foreground': isCard && sortColumn === col.key,
+                  }"
                   @click="setSort(col.key)"
                 >
                   {{ col.header }}
@@ -332,16 +385,23 @@ defineExpose({ refresh });
                     :name="
                       sortColumn === col.key
                         ? sortDirection === 'asc'
-                          ? 'lucide:chevron-up'
-                          : 'lucide:chevron-down'
+                          ? isCard
+                            ? 'lucide:arrow-up'
+                            : 'lucide:chevron-up'
+                          : isCard
+                            ? 'lucide:arrow-down'
+                            : 'lucide:chevron-down'
                         : 'lucide:chevrons-up-down'
                     "
-                    class="h-3.5 w-3.5 shrink-0"
-                    :class="
+                    class="shrink-0"
+                    :class="[
+                      isCard ? 'h-3 w-3' : 'h-3.5 w-3.5',
                       sortColumn === col.key
                         ? 'text-foreground'
-                        : 'text-muted-foreground/60'
-                    "
+                        : isCard
+                          ? 'text-muted-foreground/50'
+                          : 'text-muted-foreground/60',
+                    ]"
                     aria-hidden="true"
                   />
                 </button>
@@ -351,7 +411,11 @@ defineExpose({ refresh });
           </thead>
           <tbody
             v-if="isInitialLoading"
-            class="[&>tr:not(:last-child)]:border-b"
+            :class="
+              isCard
+                ? 'divide-y divide-border/60'
+                : '[&>tr:not(:last-child)]:border-b'
+            "
           >
             <tr v-for="n in skeletonRowCount" :key="`sk-${n}`">
               <td v-if="showCheckboxes" class="pl-4 pr-2 py-3">
@@ -360,7 +424,7 @@ defineExpose({ refresh });
               <td
                 v-for="i in skeletonColCount"
                 :key="`sk-${n}-${i}`"
-                class="px-4 py-3"
+                :class="isCard ? 'px-4 py-4 first:pl-5' : 'px-4 py-3'"
               >
                 <div
                   class="h-4 animate-pulse rounded bg-muted"
@@ -371,11 +435,19 @@ defineExpose({ refresh });
               </td>
             </tr>
           </tbody>
-          <tbody v-else class="[&>tr:not(:last-child)]:border-b">
+          <tbody
+            v-else
+            :class="
+              isCard
+                ? 'divide-y divide-border/60'
+                : '[&>tr:not(:last-child)]:border-b'
+            "
+          >
             <tr
               v-for="row in data"
               :key="(row as any).id"
-              class="cursor-pointer transition-colors duration-150 hover:bg-muted/20"
+              class="cursor-pointer transition-colors duration-150"
+              :class="isCard ? 'hover:bg-muted/40' : 'hover:bg-muted/20'"
               @click="emit('row-click', row)"
             >
               <td v-if="showCheckboxes" class="pl-4 pr-2 py-2" @click.stop>
@@ -389,12 +461,15 @@ defineExpose({ refresh });
                 :key="col.key"
                 :class="
                   cn(
-                    'px-4 py-2 align-middle',
+                    isCard
+                      ? 'px-4 py-3 align-middle first:pl-5 last:pr-5'
+                      : 'px-4 py-2 align-middle',
                     col.alignment === 'right'
                       ? 'text-right'
                       : col.alignment === 'center'
                         ? 'text-center'
                         : 'text-left',
+                    cardCellClass(col),
                     col.cellClass,
                   )
                 "
@@ -438,6 +513,7 @@ defineExpose({ refresh });
         <EmptyState
           v-if="!isInitialLoading && isEmpty && !loadError"
           :config="meta?.emptyState"
+          :compact="isCard"
         />
 
         <div
@@ -454,8 +530,20 @@ defineExpose({ refresh });
     </div>
 
     <!-- Pagination -->
+    <div
+      v-if="isCard && pagination && pagination.total > 0"
+      class="border-t border-border/70 px-5 py-2.5"
+    >
+      <TablePagination
+        compact
+        :pagination="pagination"
+        :per-page-options="meta?.perPageOptions ?? [15, 30, 50, 100]"
+        @page="setPage"
+        @per-page="setPerPage"
+      />
+    </div>
     <TablePagination
-      v-if="pagination && pagination.total > 0"
+      v-else-if="pagination && pagination.total > 0"
       :pagination="pagination"
       :per-page-options="meta?.perPageOptions ?? [15, 30, 50, 100]"
       @page="setPage"

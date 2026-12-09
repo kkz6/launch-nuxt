@@ -15,7 +15,18 @@ const { t } = useI18n();
 const props = defineProps<{
   pagination: PaginationData;
   perPageOptions: number[];
+  // Compact footer used inside card tables: range, rows-per-page and
+  // previous/next icon buttons instead of numbered page buttons.
+  compact?: boolean;
 }>();
+
+const canGoBack = computed(() => props.pagination.currentPage > 1);
+const canGoForward = computed(() =>
+  props.pagination.type === "full"
+    ? props.pagination.currentPage < props.pagination.lastPage
+    : !!props.pagination.nextCursor ||
+      props.pagination.currentPage < props.pagination.lastPage,
+);
 
 const emit = defineEmits<{
   page: [page: number];
@@ -49,6 +60,74 @@ const pages = computed(() => {
 </script>
 <template>
   <div
+    v-if="compact"
+    class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-xs text-muted-foreground"
+  >
+    <p class="tabular-nums">
+      {{
+        t("data.pagination.range", {
+          from: pagination.from,
+          to: pagination.to,
+          total: pagination.total,
+        })
+      }}
+    </p>
+    <div class="flex items-center gap-4">
+      <label class="flex items-center gap-2">
+        <span>{{ t("data.pagination.rowsPerPage") }}</span>
+        <Select
+          :model-value="String(pagination.perPage)"
+          @update:model-value="emit('perPage', Number($event))"
+        >
+          <SelectTrigger
+            class="h-7 w-[68px] bg-transparent px-2 text-xs shadow-none"
+            :aria-label="t('data.pagination.rowsPerPage')"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem
+              v-for="opt in availablePageSizes"
+              :key="opt"
+              :value="String(opt)"
+            >
+              {{ opt }}
+            </SelectItem>
+          </SelectContent>
+        </Select>
+      </label>
+      <span v-if="pagination.type === 'full'" class="tabular-nums">{{
+        t("data.pagination.pageOf", {
+          page: pagination.currentPage,
+          total: Math.max(pagination.lastPage, 1),
+        })
+      }}</span>
+      <div class="flex items-center gap-1">
+        <Button
+          variant="outline"
+          size="icon"
+          class="size-7 bg-transparent shadow-none"
+          :aria-label="t('data.pagination.previous')"
+          :disabled="!canGoBack"
+          @click="emit('page', pagination.currentPage - 1)"
+        >
+          <Icon name="lucide:chevron-left" class="h-3.5 w-3.5" />
+        </Button>
+        <Button
+          variant="outline"
+          size="icon"
+          class="size-7 bg-transparent shadow-none"
+          :aria-label="t('data.pagination.next')"
+          :disabled="!canGoForward"
+          @click="emit('page', pagination.currentPage + 1)"
+        >
+          <Icon name="lucide:chevron-right" class="h-3.5 w-3.5" />
+        </Button>
+      </div>
+    </div>
+  </div>
+  <div
+    v-else
     class="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-1 pt-4 pb-1"
   >
     <div class="min-w-0 text-sm text-muted-foreground">

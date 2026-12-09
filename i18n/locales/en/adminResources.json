@@ -3,7 +3,13 @@
     "servers": {
       "directory": "Server directory",
       "searchHint": "Search by name or IP address, then open a server to inspect its details.",
-      "allTeams": "All organisations"
+      "allTeams": "All organisations",
+      "description": "Every server across all organisations. Open one to inspect it.",
+      "count": "{count} servers",
+      "server": "Server",
+      "ip": "IP address",
+      "status": "Status",
+      "created": "Created"
     },
     "serverDetail": {
       "description": "Ownership, configuration, and lifecycle for this server.",

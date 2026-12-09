@@ -25,6 +25,7 @@ import {
 } from "~/components/ui/dropdown-menu";
 import { Badge } from "~/components/ui/badge";
 import { Avatar, AvatarFallback } from "~/components/ui/avatar";
+import StatusPill from "~/components/data-table/columns/StatusPill.vue";
 import UserSitesTable from "~/components/admin/UserSitesTable.vue";
 import UserServersTable from "~/components/admin/UserServersTable.vue";
 import UserStaffRoleControl from "~/components/admin/UserStaffRoleControl.vue";
@@ -541,14 +542,19 @@ onMounted(load);
           class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between"
         >
           <div class="flex min-w-0 items-center gap-4">
-            <Avatar v-if="activeTab === 'profile'" class="h-10 w-10 shrink-0">
-              <AvatarFallback class="bg-muted text-sm font-medium">{{
+            <Avatar
+              v-if="activeTab === 'profile'"
+              class="h-10 w-10 shrink-0 border border-border/70"
+            >
+              <AvatarFallback
+                class="bg-muted/60 text-sm font-medium text-muted-foreground"
+                >{{
                 initials
               }}</AvatarFallback>
             </Avatar>
             <div class="min-w-0 space-y-2">
               <div class="flex flex-wrap items-center gap-2">
-                <h1 class="text-xl font-semibold">
+                <h1 class="text-2xl font-semibold tracking-tight">
                   {{ user.name }}
                 </h1>
                 <Badge
@@ -663,7 +669,7 @@ onMounted(load);
       </header>
       <div
         v-if="isSuperAdmin && activeTab === 'profile'"
-        class="space-y-2 border-y border-border/70 py-5"
+        class="space-y-2 rounded-xl border bg-card px-5 py-4"
       >
         <UserStaffRoleControl
           :role="user.staff_role"
@@ -687,15 +693,17 @@ onMounted(load);
       <section
         v-if="activeTab === 'profile'"
         aria-labelledby="user-subscriptions-title"
-        class="space-y-3"
+        class="overflow-hidden rounded-xl border bg-card"
       >
-        <h2 id="user-subscriptions-title" class="text-sm font-semibold">
-          {{ t("admin.userDetail.tabs.subscriptions") }}
-        </h2>
+        <div class="border-b border-border/70 px-5 py-3">
+          <h2 id="user-subscriptions-title" class="text-sm font-semibold">
+            {{ t("admin.userDetail.tabs.subscriptions") }}
+          </h2>
+        </div>
         <div
           v-if="tabErrors.subscriptions"
           role="alert"
-          class="flex items-center justify-between gap-3 text-sm text-destructive"
+          class="flex items-center justify-between gap-3 px-5 py-3 text-sm text-destructive"
         >
           <p>{{ tabErrors.subscriptions }}</p>
           <Button
@@ -722,9 +730,18 @@ onMounted(load);
           <div
             v-for="(sub, i) in subscriptions"
             :key="`${sub.team_id}-${i}`"
-            class="flex items-center justify-between gap-4 py-3"
+            class="flex items-center justify-between gap-4 px-5 py-3"
           >
             <div class="flex items-center gap-3">
+              <div
+                class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border/70 bg-muted/50"
+                aria-hidden="true"
+              >
+                <Icon
+                  name="lucide:credit-card"
+                  class="h-4 w-4 text-muted-foreground"
+                />
+              </div>
               <div>
                 <p class="text-sm font-medium">{{ sub.team_name }}</p>
                 <p class="text-xs text-muted-foreground">
@@ -748,16 +765,15 @@ onMounted(load);
                 </p>
               </div>
             </div>
-            <Badge
+            <StatusPill
               :variant="statusBadge(sub.status, sub.trial_ends_at).variant"
-            >
-              {{ statusBadge(sub.status, sub.trial_ends_at).label }}
-            </Badge>
+              :label="statusBadge(sub.status, sub.trial_ends_at).label"
+            />
           </div>
         </div>
         <p
           v-else-if="!tabErrors.subscriptions"
-          class="py-3 text-sm text-muted-foreground"
+          class="px-5 py-6 text-sm text-muted-foreground"
         >
           {{ t("admin.userDetail.noSubscriptions") }}
         </p>
@@ -786,15 +802,18 @@ onMounted(load);
           v-if="activeTab === 'teams'"
           :aria-label="t('admin.userDetail.tabs.teams')"
         >
-          <div v-if="user.teams.length" class="divide-y divide-border/60">
+          <div
+            v-if="user.teams.length"
+            class="divide-y divide-border/60 overflow-hidden rounded-xl border bg-card"
+          >
             <div
               v-for="team in user.teams"
               :key="team.id"
-              class="flex items-center justify-between gap-4 py-4"
+              class="flex items-center justify-between gap-4 px-5 py-3.5"
             >
               <div class="flex items-center gap-3">
                 <div
-                  class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-muted/60"
+                  class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border/70 bg-muted/50"
                 >
                   <Icon
                     :name="
@@ -814,14 +833,15 @@ onMounted(load);
                   </p>
                 </div>
               </div>
-              <Badge :variant="subBadge(team).variant">
-                {{ subBadge(team).label }}
-              </Badge>
+              <StatusPill
+                :variant="subBadge(team).variant"
+                :label="subBadge(team).label"
+              />
             </div>
           </div>
           <div
             v-else
-            class="flex flex-col items-center justify-center gap-3 py-16 text-center"
+            class="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed py-16 text-center"
           >
             <Icon
               name="lucide:users"

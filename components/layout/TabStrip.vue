@@ -46,6 +46,7 @@ const props = withDefaults(
     toLink?: (tab: T) => string | RouteLocationRaw
     variant?: 'foreground' | 'rose'
     extendBorder?: boolean
+    revealActive?: boolean
     ariaLabel?: string
   }>(),
   {
@@ -96,21 +97,36 @@ const updateIndicator = () => {
   indicatorWidth.value = tabRect.width
 }
 
+const revealActiveTab = () => {
+  const nav = navRef.value
+  const tab = tabRefs.value.get(props.activeKey)
+  if (!props.revealActive || !nav || !tab || nav.scrollWidth <= nav.clientWidth) return
+  const bounds = nav.getBoundingClientRect()
+  const active = tab.getBoundingClientRect()
+  if (active.left < bounds.left) nav.scrollLeft += active.left - bounds.left
+  else if (active.right > bounds.right) nav.scrollLeft += active.right - bounds.right
+}
+
+const updateLayout = () => {
+  revealActiveTab()
+  updateIndicator()
+}
+
 watch(
   [() => props.activeKey, () => props.tabs.map(tab => [tab.value, tab.label])],
-  () => nextTick(updateIndicator),
+  () => nextTick(updateLayout),
   { immediate: true },
 )
 
 onMounted(() => {
   if (typeof ResizeObserver !== 'undefined') {
-    resizeObserver = new ResizeObserver(updateIndicator)
+    resizeObserver = new ResizeObserver(updateLayout)
     if (navRef.value) resizeObserver.observe(navRef.value)
     tabRefs.value.forEach(node => resizeObserver?.observe(node))
   }
-  nextTick(updateIndicator)
+  nextTick(updateLayout)
   if (typeof window !== 'undefined') {
-    window.addEventListener('resize', updateIndicator)
+    window.addEventListener('resize', updateLayout)
   }
 })
 
@@ -119,7 +135,7 @@ onBeforeUnmount(() => {
   resizeObserver?.disconnect()
   tabRefs.value.clear()
   if (typeof window !== 'undefined') {
-    window.removeEventListener('resize', updateIndicator)
+    window.removeEventListener('resize', updateLayout)
   }
 })
 

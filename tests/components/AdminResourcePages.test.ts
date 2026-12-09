@@ -5,8 +5,7 @@ import ServersPage from "../../pages/admin/servers/index.vue";
 import FailuresPage from "../../pages/admin/failures.vue";
 import DataTable from "../../components/data-table/DataTable.vue";
 import ServerDetailsSheet from "../../components/admin/ServerDetailsSheet.vue";
-import { ListboxFilter } from "reka-ui";
-import { CommandDialog, CommandItem } from "../../components/ui/command";
+import SearchInput from "../../components/data-table/SearchInput.vue";
 import TablePagination from "../../components/data-table/TablePagination.vue";
 import FailureLogSheet from "../../components/admin/FailureLogSheet.vue";
 import { createI18nStub } from "../helpers/i18n";
@@ -29,7 +28,6 @@ vi.mock("~/composables/useTable", () => ({
 vi.mock("vue-sonner", () => ({ toast: { error: mocks.error } }));
 
 const navigate = vi.fn();
-const paletteOpen = ref(false);
 const rows = ref([
   {
     id: "server-1",
@@ -84,16 +82,6 @@ const options = {
       Button: { template: "<button><slot /></button>" },
       FailureLogSheet: true,
       ServerDetailsSheet: true,
-      ListboxFilter: true,
-      CommandDialog: {
-        props: ["open"],
-        template: '<div v-if="open"><slot /></div>',
-      },
-      CommandList: { template: "<div><slot /></div>" },
-      CommandItem: true,
-      CommandGroup: { template: "<div><slot /></div>" },
-      DialogTitle: true,
-      DialogDescription: true,
       TablePagination: true,
       SharedDateTooltip: true,
     },
@@ -104,8 +92,6 @@ describe("admin resource page presentation", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     navigate.mockReset();
-    paletteOpen.value = false;
-    vi.stubGlobal("useState", () => paletteOpen);
     rows.value = [
       {
         id: "server-1",
@@ -160,19 +146,18 @@ describe("admin resource page presentation", () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it("shows app-style server cards and opens details without leaving the directory", async () => {
+  it("lists servers in a card table and opens details without leaving the directory", async () => {
     const wrapper = shallowMount(ServersPage, options);
-    expect(wrapper.get("h1").classes()).toContain("sr-only");
     expect(mocks.table).toHaveBeenCalledWith(
       "/admin/servers/table",
       expect.objectContaining({ syncUrl: true }),
     );
     expect(wrapper.findComponent(DataTable).exists()).toBe(false);
-    expect(wrapper.findComponent(TablePagination).exists()).toBe(false);
-    const card = wrapper.get('button[aria-label="View server production-web"]');
-    expect(card.text()).toContain("production-web");
-    expect(card.text()).toContain("192.0.2.1");
-    await card.trigger("click");
+    const row = wrapper.get("tbody tr");
+    expect(row.text()).toContain("production-web");
+    expect(row.text()).toContain("192.0.2.1");
+    const name = wrapper.get('button[aria-label="View server production-web"]');
+    await name.trigger("click");
     expect(wrapper.getComponent(ServerDetailsSheet).props("serverId")).toBe(
       "server-1",
     );
@@ -183,31 +168,14 @@ describe("admin resource page presentation", () => {
   it("retains server-side search and pagination for a larger directory", async () => {
     pagination.value = { ...pagination.value, lastPage: 2, total: 20 };
     const wrapper = shallowMount(ServersPage, options);
-    paletteOpen.value = true;
-    await wrapper.vm.$nextTick();
     wrapper
-      .getComponent(ListboxFilter)
+      .getComponent(SearchInput)
       .vm.$emit("update:modelValue", "production");
     expect(mocks.setSearch).toHaveBeenCalledWith("production");
     wrapper.getComponent(TablePagination).vm.$emit("page", 2);
     wrapper.getComponent(TablePagination).vm.$emit("perPage", 30);
     expect(mocks.setPage).toHaveBeenCalledWith(2);
     expect(mocks.setPerPage).toHaveBeenCalledWith(30);
-    wrapper.unmount();
-  });
-
-  it("opens the command palette and selects a server without leaving the directory", async () => {
-    const wrapper = shallowMount(ServersPage, options);
-    paletteOpen.value = true;
-    await wrapper.vm.$nextTick();
-    expect(wrapper.getComponent(CommandDialog).props("open")).toBe(true);
-    wrapper.getComponent(CommandItem).vm.$emit("select");
-    await wrapper.vm.$nextTick();
-    expect(wrapper.getComponent(CommandDialog).props("open")).toBe(false);
-    expect(wrapper.getComponent(ServerDetailsSheet).props("serverId")).toBe(
-      "server-1",
-    );
-    expect(navigate).not.toHaveBeenCalled();
     wrapper.unmount();
   });
 

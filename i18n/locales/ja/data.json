@@ -36,7 +36,10 @@
       "perPage": "1ページに{count}件",
       "prev": "前へ",
       "previous": "前へ",
-      "next": "次へ"
+      "next": "次へ",
+      "range": "{total} 件中 {from}–{to} 件",
+      "rowsPerPage": "表示件数",
+      "pageOf": "{page} / {total} ページ"
     },
     "clauses": {
       "equals": "次と等しい",

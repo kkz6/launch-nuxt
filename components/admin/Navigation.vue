@@ -38,6 +38,7 @@ const activeKey = computed(() => {
 <template>
   <TabStrip
     :extend-border="extendBorder"
+    reveal-active
     :tabs="tabs"
     :active-key="activeKey"
     :to-link="(tab) => tab.to"
