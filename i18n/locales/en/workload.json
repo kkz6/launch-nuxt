@@ -22,6 +22,7 @@
     },
     "fields": {
       "branch": "Branch",
+      "buildContext": "Build context",
       "builder": "Builder",
       "buildLocation": "Build location",
       "build": "Build",
@@ -271,10 +272,11 @@
     "application": {
       "create": {
         "autoDetectBuilder": "Auto-detect (Dockerfile, otherwise Nixpacks)",
+        "buildContextHelp": "Directory the build runs in, relative to the repository root. Leave blank for the repository root. A Dockerfile path you enter stays relative to the repository root. If you leave it blank, the Dockerfile in this directory is used.",
         "chooseBuilder": "Choose builder",
         "description": "Register a single-container workload. Once created, deployment pulls or builds the image and starts the container on the Docker server.",
         "dockerfileContentsHelp": "The Dockerfile is stored as-is; deployment reuses it without fetching it again. Maximum size is 64 KB.",
-        "dockerfilePathBefore": "Relative to the repository root. Leave blank for ",
+        "dockerfilePathBefore": "Relative to the repository root. Leave blank to use the Dockerfile in the build context, which is the repository root unless you set one. Example: ",
         "dockerfileRequired": "Dockerfile contents are required",
         "dockerHubDefault": "(leave blank for Docker Hub)",
         "failed": "Failed to create application",
@@ -308,13 +310,15 @@
       },
       "advanced": {
         "buildDescription": "How Launch builds the image from your repository.",
+        "buildContextHelp": "Directory the build runs in, relative to the repository root. A Dockerfile location you enter stays relative to the repository root. If you leave it blank, the Dockerfile in this directory is used.",
+        "buildContextPlaceholder": "e.g. apps/api — blank uses the repository root",
         "buildSaveFailed": "Failed to update build settings",
         "buildSavedNextDeploy": "Build settings saved — applies on next deploy",
         "buildSavedResync": "Build settings saved — re-sync the workflow to apply",
         "dangerDescription": "Permanently delete this application. The container is stopped and removed; volumes remain on disk. This action cannot be undone.",
         "dockerfileHelp": "Path to the Dockerfile within the repository.",
         "dockerfileLocation": "Dockerfile location",
-        "dockerfilePlaceholder": "e.g. docker/Dockerfile — blank uses ./Dockerfile",
+        "dockerfilePlaceholder": "e.g. docker/Dockerfile — blank uses the Dockerfile in the build context",
         "general": "General",
         "githubActionsSaveHelp": "This app builds on GitHub Actions. Saving marks the committed workflow out of date; re-sync it to push the change. Server builds apply on the next deploy.",
         "nameHelp": "Used in the container name and deployment log.",
